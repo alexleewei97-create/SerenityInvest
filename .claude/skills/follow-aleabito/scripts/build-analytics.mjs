@@ -6,7 +6,7 @@ export const EVENT_HEADERS = ["tweet_id","created_at","kind","text","tickers","s
 
 function arg(name, fb){ const i = process.argv.indexOf(name); return i === -1 ? fb : (process.argv[i+1] ?? fb); }
 
-function parseCsv(text){
+export function parseCsv(text){
   const rows=[]; let row=[], f="", q=false;
   for(let i=0;i<text.length;i++){ const c=text[i];
     if(q){ if(c==='"'){ if(text[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }

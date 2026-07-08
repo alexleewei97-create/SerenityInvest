@@ -17,3 +17,15 @@ test("summarize reads createdAtISO min/max/rows", () => {
   assert.equal(s.min, "2025-07-02T00:00:00+00:00");
   assert.equal(s.max, "2026-07-07T10:00:00+00:00");
 });
+
+test("summarize handles quoted embedded newlines (multi-line tweet = 1 row)", () => {
+  const csv = `id,url,createdAtISO,text
+1,u,2026-07-07T10:00:00+00:00,"line one
+line two"
+2,u,2025-07-02T00:00:00+00:00,ok
+`;
+  const s = summarize(csv);
+  assert.equal(s.rows, 2);
+  assert.equal(s.min, "2025-07-02T00:00:00+00:00");
+  assert.equal(s.max, "2026-07-07T10:00:00+00:00");
+});

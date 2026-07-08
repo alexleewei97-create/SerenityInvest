@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, copyFileSync, readFileSync } from "fs";
 import { execFileSync } from "child_process";
 import { join, dirname, resolve } from "path";
 import { fileURLToPath } from "url";
+import { parseCsv } from "./build-analytics.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));                 // .../follow-aleabito/scripts
 const PROJECT = resolve(HERE, "..", "..", "..", "..");                // D:\投资分析
@@ -21,12 +22,19 @@ function hasFlag(n){ return process.argv.includes(n); }
 function sh(cmd,args,cwd){ return execFileSync(cmd,args,{cwd,stdio:["ignore","pipe","pipe"]}).toString(); }
 
 export function summarize(csvText){
-  const lines=csvText.split(/\r?\n/).filter(Boolean);
-  if(lines.length<2) return {rows:0,min:null,max:null};
-  const di=lines[0].split(",").indexOf("createdAtISO");
-  let min=null,max=null,n=0;
-  for(const l of lines.slice(1)){ const d=l.split(",")[di]; if(!d) continue; n++; if(!min||d<min)min=d; if(!max||d>max)max=d; }
-  return {rows:n,min,max};
+  const rows = parseCsv(csvText);
+  if (rows.length < 2) return { rows: 0, min: null, max: null };
+  const di = rows[0].indexOf("createdAtISO");
+  let min=null, max=null, n=0;
+  for (const r of rows.slice(1)) {
+    if (r.length !== rows[0].length) continue; // skip malformed rows
+    const d = di >= 0 ? r[di] : "";
+    if (!d) continue;
+    n++;
+    if (!min || d < min) min = d;
+    if (!max || d > max) max = d;
+  }
+  return { rows: n, min, max };
 }
 
 function main(){
@@ -40,7 +48,12 @@ function main(){
   if(src.csv) copyFileSync(join(repoDir,src.csv), join(MASTER_DIR,"aleabitoreddit_tweets.csv"));
   if(src.json) copyFileSync(join(repoDir,src.json), join(MASTER_DIR,"aleabitoreddit_tweets.json"));
   if(src.state) copyFileSync(join(repoDir,src.state), join(MASTER_DIR,"sync_state.json"));
+  if (!src.csv) {
+    console.log(JSON.stringify({ source: name, note: "backup JSON source (tweets.json copied to data/sources/); CSV events pipeline skipped — schema differs. Use --source yan-labs for the analytics pipeline." }, null, 2));
+    return;
+  }
   const csvPath=join(MASTER_DIR,"aleabitoreddit_tweets.csv");
+  if (!existsSync(csvPath)) { console.error(`master CSV not found at ${csvPath}; cannot build analytics.`); process.exit(1); }
   const s=summarize(readFileSync(csvPath,"utf8"));
   const state=src.state && existsSync(join(MASTER_DIR,"sync_state.json")) ? JSON.parse(readFileSync(join(MASTER_DIR,"sync_state.json"),"utf8")) : {};
   console.log(JSON.stringify({source:name, ...s, mirror_last_update: state.last_update_time||null},null,2));
