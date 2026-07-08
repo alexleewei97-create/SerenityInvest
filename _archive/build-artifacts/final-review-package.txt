@@ -1,0 +1,1563 @@
+### COMMITS (baseline..HEAD)
+0589897 docs: add UPDATE-RUNBOOK + final acceptance
+c0c333b chore: archive retired skills + 49 junk agent dirs + source repo to _archive
+84da1c9 docs(serenity-lens): clarify ~6,120 is same-window raw-post count, not older snapshot
+a703e1e feat(serenity-lens): merge 3 persona skills into one reconciled lens
+bb808e8 docs(serenity-radar): retarget data path + refresh examples to 2026-07-07
+c8657cd docs(serenity-method): fix script paths + mirror feed note
+c3244a4 docs(follow-aleabito): document GitHub-mirror no-X refresh path
+ceb2ce7 fix(gitignore): properly ignore data/sources (inline comment was breaking pattern)
+7717c2a data: refresh @aleabitoreddit archive to 2026-07-07 via yan-labs mirror
+fa206a9 fix(pull-mirror): quote-aware summarize + guard no-CSV source
+8c25824 feat(data): pull-mirror fetches yan-labs GitHub archive
+82480cf fix(build-analytics): guard column-shift rows + test quoted-comma field
+a062e05 feat(data): build-analytics converts mirror CSV to events CSV
+
+### STAT (final skills only)
+ .claude/skills/follow-aleabito/SKILL.md            |  42 ++-
+ .../follow-aleabito/scripts/build-analytics.mjs    |  65 ++++
+ .../scripts/build-analytics.test.mjs               |  36 ++
+ .../skills/follow-aleabito/scripts/pull-mirror.mjs |  68 ++++
+ .../follow-aleabito/scripts/pull-mirror.test.mjs   |  31 ++
+ .claude/skills/serenity-lens/SKILL.md              | 143 ++++++++
+ .../references/evidence-and-safety.md              |  85 +++++
+ .../serenity-lens/references/expression-dna.md     | 114 +++++++
+ .../serenity-lens/references/external-views.md     | 113 +++++++
+ .../serenity-lens/references/mental-models.md      | 125 +++++++
+ .../serenity-lens/references/thesis-library.md     | 365 +++++++++++++++++++++
+ .claude/skills/serenity-method/SKILL.md            |   2 +-
+ .claude/skills/serenity-radar/SKILL.md             |   8 +-
+ .../skills/serenity-radar/references/patterns.md   |   3 +-
+ .../skills/serenity-radar/references/signals.md    |   2 +-
+ .gitignore                                         |   5 +-
+ docs/UPDATE-RUNBOOK.md                             | 106 ++++++
+ 17 files changed, 1297 insertions(+), 16 deletions(-)
+
+### DIFF (final skills only)
+diff --git a/.claude/skills/follow-aleabito/SKILL.md b/.claude/skills/follow-aleabito/SKILL.md
+index 0b9bcfd..2758170 100644
+--- a/.claude/skills/follow-aleabito/SKILL.md
++++ b/.claude/skills/follow-aleabito/SKILL.md
+@@ -1,7 +1,7 @@
+ ---
+ name: follow-aleabito
+-description: Track Serenity / @aleabitoreddit on X and turn the feed into (1) a beginner-friendly Chinese iMessage digest with first-principles + Buffett-style judgement, (2) cumulative 60-day ticker mention analytics CSVs for a website, (3) a Xiaohongshu writing brief, and (4) a durable private research map. Trigger on requests like "follow aleabitoreddit / AleaBito / Serenity", "daily Chinese updates from that X account", "60-day mention analytics", "ticker mention count", "写小红书 aleabito", "aleabito 研究地图 / research map", or any request for Chinese commentary derived from @aleabitoreddit posts.
++description: Track Serenity / @aleabitoreddit on X and turn the feed into (1) a beginner-friendly Chinese iMessage digest with first-principles + Buffett-style judgement, (2) cumulative 60-day ticker mention analytics CSVs for a website, (3) a Xiaohongshu writing brief, and (4) a durable private research map. Supports a no-X GitHub-mirror refresh path (`pull-mirror.mjs`) for networks where X itself is blocked but GitHub is reachable. Trigger on requests like "follow aleabitoreddit / AleaBito / Serenity", "daily Chinese updates from that X account", "60-day mention analytics", "ticker mention count", "写小红书 aleabito", "aleabito 研究地图 / research map", or any request for Chinese commentary derived from @aleabitoreddit posts.
+ ---
+ 
+ # Follow AleaBito
+ 
+@@ -25,28 +25,50 @@ When producing any `AI 分析`, read `references/analysis-framework.md` first. *
+ ## Paths
+ 
+ Reports go under `$FOLLOW_ALEABITO_REPORTS_DIR`. If unset, default to `$HOME/Documents/aleabito-reports`. Treat all CSV / meta paths below as `$FOLLOW_ALEABITO_REPORTS_DIR/<filename>`.
+ 
+-## Data Sources
++## Data Sources / 数据源
+ 
+-Use `scripts/fetch-updates.js`. It tries:
++Two paths exist. Pick based on network access, not preference.
++
++### No-X path (default here) — GitHub mirror refresh / 无 X 镜像刷新
++
++X itself is network-blocked on this machine (CN network), but GitHub is reachable, so the **default / primary** refresh is a GitHub-mirror pull instead of hitting X directly:
++
++```bash
++node .claude/skills/follow-aleabito/scripts/pull-mirror.mjs                # --source yan-labs (default)
++node .claude/skills/follow-aleabito/scripts/pull-mirror.mjs --source bryan  # backup mirror
++```
++
++This `git pull`s (or clones on first run) the mirror repo and writes:
++
++- `data/master/aleabitoreddit_tweets.csv` and `.json` — the raw archive (source of truth for this path).
++- `data/analytics/aleabito-mentions-events.csv` — the event-level, radar-ready CSV that `serenity-radar` consumes.
++
++**Accuracy note — do not overpromise:** the mirror path reliably produces the raw archive plus the events CSV above. It does **not** currently produce the cumulative leaderboard / daily-trend CSVs (`aleabito-stock-mentions-cumulative.csv`, `aleabito-stock-mentions-daily.csv`) described under [Cumulative Mention Analytics](#cumulative-mention-analytics) — the rebuild step (`analyze-mentions.js --rebuild-only`) that produces those does not complete on mirror-sourced data (known `Invalid time value` issue). Treat cumulative/daily digest analytics as belonging to the X API path below, not as a guaranteed output of the mirror.
++
++### X API path (optional — needs a token and X reachability)
++
++Use `scripts/fetch-updates.js` / `scripts/analyze-mentions.js` when `X_BEARER_TOKEN` is set **and** the machine can actually reach `x.com` (e.g. via VPN, or from a US host — not this Windows machine's default network). `fetch-updates.js` tries:
+ 
+ 1. X API v2 when `X_BEARER_TOKEN` exists in `~/.follow-aleabito/.env`.
+ 2. X public syndication fallback when no token is configured.
+-3. Logged-in Chrome/X page fallback on macOS when anonymous sources return nothing.
++3. Logged-in Chrome/X page fallback — **macOS-only**; a no-op on this Windows machine (no Chrome/AppleScript automation path exists here).
+ 
+ Caveats: the syndication fallback can miss the newest posts or truncate long ones. The Chrome fallback may open `https://x.com/aleabitoreddit` in the active Chrome tab — expand any `Show more` before extracting. If the JSON output contains `warnings`, mention them briefly in the digest or setup guidance.
+ 
+ Never invent posts, prices, positions, or links. If no fetched post has a URL, do not include it.
+ 
+ ## Daily Digest Workflow
+ 
+ ```bash
+-cd "${CODEX_HOME:-$HOME/.codex}/skills/follow-aleabito"
++cd ".claude/skills/follow-aleabito"
+ node scripts/fetch-updates.js --include-replies --lookback-hours 36 --max-tweets 50 --output /tmp/follow-aleabito-updates.json
+ node scripts/build-digest-brief.js --input /tmp/follow-aleabito-updates.json --output /tmp/follow-aleabito-brief.md
+ ```
+ 
++This workflow is part of the X API path above — it needs `X_BEARER_TOKEN` and X reachability, neither of which holds on this machine by default.
++
+ Read `/tmp/follow-aleabito-brief.md` (ticker counts, theme groups, high-signal replies, source links) before writing. Use the raw JSON only when the brief is insufficient.
+ 
+ If `tweets` is empty:
+ - If `config.notifyWhenEmpty` is true, send `今天 @aleabitoreddit 没有抓到新的可发送动态。`
+@@ -66,8 +88,10 @@ Send via [iMessage](#imessage-delivery). Run `mark-seen.js` **only after** `send
+ ## Cumulative Mention Analytics
+ 
+ Trigger when the user asks for 60-day analytics, ticker mention counts, website-readable CSVs, or ongoing tracking. The workflow is cumulative, not rolling — the 60-day backfill is a seed; later runs only append new events.
+ 
++**This workflow belongs to the X API path** (see [Data Sources](#data-sources--数据源)) — it needs a working `X_BEARER_TOKEN` and X reachability. On a machine without X access, use the no-X mirror path instead: it reliably gives you the raw archive and the radar-ready events CSV, but it does **not** currently produce the cumulative/daily CSVs below.
++
+ Commands:
+ 
+ ```bash
+ # initial backfill (only run once unless the events CSV is missing/corrupted)
+@@ -121,8 +145,10 @@ node scripts/update-research-map.js \
+ Also writes `~/.follow-aleabito/research-map.md`. Preserve existing manual notes and Buffett fields when refreshing. If evidence is missing, keep fields as `unverified` or `research map` — the deterministic script must not invent financial facts.
+ 
+ ## iMessage Delivery
+ 
++**macOS-only.** `send-imessage.js` shells out to Messages via AppleScript, which does not exist on Windows. On this Windows machine this whole section is a **no-op** — skip it and return the digest text directly to the user instead of attempting delivery.
++
+ Recipient lives in `~/.follow-aleabito/config.json`:
+ 
+ ```json
+ {
+@@ -140,20 +166,20 @@ node scripts/mark-seen.js --file /tmp/follow-aleabito-updates.json   # only afte
+ 
+ If iMessage delivery fails because the recipient is missing, point the user to:
+ 
+ ```bash
+-node "${CODEX_HOME:-$HOME/.codex}/skills/follow-aleabito/scripts/setup-config.js" --recipient "<phone-or-apple-id>"
++node ".claude/skills/follow-aleabito/scripts/setup-config.js" --recipient "<phone-or-apple-id>"
+ ```
+ 
+ On first run, the user must also grant Messages automation permission in System Settings → Privacy & Security → Automation.
+ 
+ ## Setup
+ 
+ ```bash
+-node "${CODEX_HOME:-$HOME/.codex}/skills/follow-aleabito/scripts/setup-config.js" --recipient "<phone-or-apple-id>"
++node ".claude/skills/follow-aleabito/scripts/setup-config.js" --recipient "<phone-or-apple-id>"
+ cp ~/.follow-aleabito/.env.example ~/.follow-aleabito/.env   # then set X_BEARER_TOKEN
+ export FOLLOW_ALEABITO_REPORTS_DIR="$HOME/Documents/aleabito-reports"   # or wherever the website reads from
+ ```
+ 
+ ## Automation
+ 
+-For a daily cron, run in order: `fetch-updates.js` → write Chinese digest to `/tmp/follow-aleabito-digest.txt` → `send-imessage.js` → `mark-seen.js` only after success. Default recommended time: 8:00 AM in the user's timezone.
++For a daily cron, run in order: `fetch-updates.js` → write Chinese digest to `/tmp/follow-aleabito-digest.txt` → `send-imessage.js` → `mark-seen.js` only after success. Default recommended time: 8:00 AM in the user's timezone. This full pipeline assumes macOS + X reachability; on this Windows machine, run `pull-mirror.mjs` on a schedule instead and drop the `send-imessage.js` step (no-op here — see [iMessage Delivery](#imessage-delivery)).
+diff --git a/.claude/skills/follow-aleabito/scripts/build-analytics.mjs b/.claude/skills/follow-aleabito/scripts/build-analytics.mjs
+new file mode 100644
+index 0000000..9b1e713
+--- /dev/null
++++ b/.claude/skills/follow-aleabito/scripts/build-analytics.mjs
+@@ -0,0 +1,65 @@
++#!/usr/bin/env node
++// yan-labs 镜像 tweets CSV → follow-aleabito events CSV。仅做 schema 转换 + ticker 抽取。
++import { readFileSync, writeFileSync } from "fs";
++
++export const EVENT_HEADERS = ["tweet_id","created_at","kind","text","tickers","source_url","conversation_id","referenced_tweet_id"];
++
++function arg(name, fb){ const i = process.argv.indexOf(name); return i === -1 ? fb : (process.argv[i+1] ?? fb); }
++
++export function parseCsv(text){
++  const rows=[]; let row=[], f="", q=false;
++  for(let i=0;i<text.length;i++){ const c=text[i];
++    if(q){ if(c==='"'){ if(text[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
++    else { if(c==='"')q=true; else if(c===','){ row.push(f); f=""; } else if(c==='\n'){ row.push(f); rows.push(row); row=[]; f=""; } else if(c==='\r'){} else f+=c; }
++  }
++  if(f.length||row.length){ row.push(f); rows.push(row); }
++  return rows;
++}
++function csvEscape(v){ v=String(v??""); return /[",\n\r]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; }
++
++const VALID=/^[A-Z][A-Z0-9.\-]{0,11}$/;
++export function extractTickers(text){
++  const set=new Set();
++  const re=/(^|[^A-Za-z0-9_])\$([A-Za-z][A-Za-z0-9.\-]{0,11})(?![A-Za-z0-9_])/g;
++  for(const m of String(text||"").matchAll(re)){
++    const t=m[2].replace(/[.,;:!?]+$/g,"").toUpperCase();
++    if(VALID.test(t)) set.add(t);
++  }
++  return [...set].sort();
++}
++
++export function convert(masterCsvText){
++  const rows=parseCsv(masterCsvText);
++  if(!rows.length) return [];
++  const h=rows[0]; const idx=Object.fromEntries(h.map((x,i)=>[x,i]));
++  for(const need of ["id","createdAtISO","text","url"]){
++    if(!(need in idx)) throw new Error(`master CSV missing required column: ${need}`);
++  }
++  const out=[];
++  for(const r of rows.slice(1)){
++    if(!r.length || r.every(c=>c==="")) continue;
++    if (r.length !== h.length) continue; // skip malformed/misaligned rows rather than silently corrupting columns
++    if(String(r[idx.isRetweet]??"").toLowerCase()==="true") continue;
++    const id=r[idx.id], created=r[idx.createdAtISO];
++    if(!id||!created) continue;
++    const quotedId = ("quoted_id" in idx) ? (r[idx.quoted_id]||"") : "";
++    const text=r[idx.text]||"";
++    out.push({
++      tweet_id:id, created_at:created, kind: quotedId ? "quote" : "post",
++      text, tickers: extractTickers(text).join("|"),
++      source_url: r[idx.url]||"", conversation_id:"", referenced_tweet_id: quotedId,
++    });
++  }
++  return out;
++}
++
++function main(){
++  const master=arg("--master","data/master/aleabitoreddit_tweets.csv");
++  const out=arg("--out","data/analytics/aleabito-mentions-events.csv");
++  const ev=convert(readFileSync(master,"utf8"));
++  const body=`${EVENT_HEADERS.join(",")}\n${ev.map(e=>EVENT_HEADERS.map(h=>csvEscape(e[h])).join(",")).join("\n")}\n`;
++  writeFileSync(out, body);
++  const dates=ev.map(e=>e.created_at).filter(Boolean).sort();
++  console.log(JSON.stringify({ events: ev.length, min: dates[0]||null, max: dates.at(-1)||null, withTickers: ev.filter(e=>e.tickers).length, out }, null, 2));
++}
++if (process.argv[1] && process.argv[1].replace(/\\/g,"/").endsWith("build-analytics.mjs")) main();
+diff --git a/.claude/skills/follow-aleabito/scripts/build-analytics.test.mjs b/.claude/skills/follow-aleabito/scripts/build-analytics.test.mjs
+new file mode 100644
+index 0000000..426fbef
+--- /dev/null
++++ b/.claude/skills/follow-aleabito/scripts/build-analytics.test.mjs
+@@ -0,0 +1,36 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { convert, extractTickers } from "./build-analytics.mjs";
++
++const FIXTURE = `id,url,createdAtISO,createdAtLocal,lang,isRetweet,retweetedBy,likes,retweets,replies,quotes,views,bookmarks,media_count,media_urls,link_urls,quoted_id,quoted_author,quoted_text,text
++1,https://x.com/aleabitoreddit/status/1,2026-07-07T10:00:00+00:00,,en,false,,10,1,0,0,100,0,0,,,,,,I like $axti and $AXTI and $SIVE
++2,https://x.com/aleabitoreddit/status/2,2026-07-06T10:00:00+00:00,,en,true,acct,0,0,0,0,0,0,0,,,,,,RT should be dropped
++3,https://x.com/aleabitoreddit/status/3,2026-07-05T10:00:00+00:00,,en,false,,5,0,0,0,50,0,0,,,999,bob,orig,"quoting $NBIS, still cheap"
++`;
++
++test("extractTickers dedups/uppercases/validates/sorts", () => {
++  assert.deepEqual(extractTickers("buy $sive and $AXTI, skip $toolongticker123456 and plain USD"), ["AXTI", "SIVE"]);
++});
++
++test("convert drops retweets, sets kind + referenced id, joins tickers", () => {
++  const ev = convert(FIXTURE);
++  assert.equal(ev.length, 2);
++  assert.equal(ev[0].tweet_id, "1");
++  assert.equal(ev[0].tickers, "AXTI|SIVE");
++  assert.equal(ev[0].kind, "post");
++  assert.equal(ev[0].referenced_tweet_id, "");
++  assert.equal(ev[1].kind, "quote");
++  assert.equal(ev[1].referenced_tweet_id, "999");
++  assert.equal(ev[1].tickers, "NBIS");
++  assert.equal(ev[1].text, "quoting $NBIS, still cheap");
++});
++
++test("convert skips malformed rows (column-count mismatch)", () => {
++  const bad = `id,url,createdAtISO,text
++1,u,2026-07-07T00:00:00+00:00,"ok $AXTI"
++2,u,2026-07-06T00:00:00+00:00,extra,column,here
++`;
++  const ev = convert(bad);
++  assert.equal(ev.length, 1);
++  assert.equal(ev[0].tickers, "AXTI");
++});
+diff --git a/.claude/skills/follow-aleabito/scripts/pull-mirror.mjs b/.claude/skills/follow-aleabito/scripts/pull-mirror.mjs
+new file mode 100644
+index 0000000..e01e519
+--- /dev/null
++++ b/.claude/skills/follow-aleabito/scripts/pull-mirror.mjs
+@@ -0,0 +1,68 @@
++#!/usr/bin/env node
++// 从 GitHub 镜像(X 被封时的数据源)拉取 @aleabitoreddit 推文到 data/master,并重建分析。
++import { existsSync, mkdirSync, copyFileSync, readFileSync } from "fs";
++import { execFileSync } from "child_process";
++import { join, dirname, resolve } from "path";
++import { fileURLToPath } from "url";
++import { parseCsv } from "./build-analytics.mjs";
++
++const HERE = dirname(fileURLToPath(import.meta.url));                 // .../follow-aleabito/scripts
++const PROJECT = resolve(HERE, "..", "..", "..", "..");                // D:\投资分析
++const MASTER_DIR = join(PROJECT, "data", "master");
++const ANALYTICS_DIR = join(PROJECT, "data", "analytics");
++const SOURCES_DIR = join(PROJECT, "data", "sources");
++
++export const SOURCES = {
++  "yan-labs": { url:"https://github.com/yan-labs/serenity-aleabitoreddit.git", csv:"data/aleabitoreddit_tweets.csv", json:"data/aleabitoreddit_tweets.json", state:"data/sync_state.json" },
++  "bryan":    { url:"https://github.com/BryanChanPokJyu/twitter-scraper-aleabitoreddit.git", json:"tweets.json" },
++};
++
++function arg(name, fb){ const i=process.argv.indexOf(name); return i===-1?fb:(process.argv[i+1]??fb); }
++function hasFlag(n){ return process.argv.includes(n); }
++function sh(cmd,args,cwd){ return execFileSync(cmd,args,{cwd,stdio:["ignore","pipe","pipe"]}).toString(); }
++
++export function summarize(csvText){
++  const rows = parseCsv(csvText);
++  if (rows.length < 2) return { rows: 0, min: null, max: null };
++  const di = rows[0].indexOf("createdAtISO");
++  let min=null, max=null, n=0;
++  for (const r of rows.slice(1)) {
++    if (r.length !== rows[0].length) continue; // skip malformed rows
++    const d = di >= 0 ? r[di] : "";
++    if (!d) continue;
++    n++;
++    if (!min || d < min) min = d;
++    if (!max || d > max) max = d;
++  }
++  return { rows: n, min, max };
++}
++
++function main(){
++  const name=arg("--source","yan-labs");
++  const src=SOURCES[name]; if(!src) throw new Error(`unknown source: ${name}`);
++  mkdirSync(SOURCES_DIR,{recursive:true}); mkdirSync(MASTER_DIR,{recursive:true}); mkdirSync(ANALYTICS_DIR,{recursive:true});
++  const repoDir=join(SOURCES_DIR,name);
++  if(existsSync(join(repoDir,".git"))){ console.error(`pulling ${name}...`); sh("git",["-C",repoDir,"pull","--ff-only","-q"]); }
++  else { console.error(`cloning ${name}...`); sh("git",["clone","--depth","1","-q",src.url,repoDir]); }
++  // 复制数据到 master
++  if(src.csv) copyFileSync(join(repoDir,src.csv), join(MASTER_DIR,"aleabitoreddit_tweets.csv"));
++  if(src.json) copyFileSync(join(repoDir,src.json), join(MASTER_DIR,"aleabitoreddit_tweets.json"));
++  if(src.state) copyFileSync(join(repoDir,src.state), join(MASTER_DIR,"sync_state.json"));
++  if (!src.csv) {
++    console.log(JSON.stringify({ source: name, note: "backup JSON source (tweets.json copied to data/sources/); CSV events pipeline skipped — schema differs. Use --source yan-labs for the analytics pipeline." }, null, 2));
++    return;
++  }
++  const csvPath=join(MASTER_DIR,"aleabitoreddit_tweets.csv");
++  if (!existsSync(csvPath)) { console.error(`master CSV not found at ${csvPath}; cannot build analytics.`); process.exit(1); }
++  const s=summarize(readFileSync(csvPath,"utf8"));
++  const state=src.state && existsSync(join(MASTER_DIR,"sync_state.json")) ? JSON.parse(readFileSync(join(MASTER_DIR,"sync_state.json"),"utf8")) : {};
++  console.log(JSON.stringify({source:name, ...s, mirror_last_update: state.last_update_time||null},null,2));
++  if(hasFlag("--no-build")) return;
++  // 转换 + 重建
++  const events=join(ANALYTICS_DIR,"aleabito-mentions-events.csv");
++  console.error("building events CSV..."); sh("node",[join(HERE,"build-analytics.mjs"),"--master",csvPath,"--out",events],PROJECT);
++  console.error("rebuilding analytics...");
++  try { sh("node",[join(HERE,"analyze-mentions.js"),"--rebuild-only","--events",events,"--output-dir",ANALYTICS_DIR],PROJECT); }
++  catch(e){ console.error("rebuild-only failed (radar only needs events CSV; cumulative/daily skipped):", e.message); }
++}
++if (process.argv[1] && process.argv[1].replace(/\\/g,"/").endsWith("pull-mirror.mjs")) main();
+diff --git a/.claude/skills/follow-aleabito/scripts/pull-mirror.test.mjs b/.claude/skills/follow-aleabito/scripts/pull-mirror.test.mjs
+new file mode 100644
+index 0000000..49810a8
+--- /dev/null
++++ b/.claude/skills/follow-aleabito/scripts/pull-mirror.test.mjs
+@@ -0,0 +1,31 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { summarize, SOURCES } from "./pull-mirror.mjs";
++
++test("SOURCES has yan-labs + bryan", () => {
++  assert.ok(SOURCES["yan-labs"].url.includes("yan-labs/serenity-aleabitoreddit"));
++  assert.ok(SOURCES["bryan"].url.includes("BryanChanPokJyu"));
++});
++
++test("summarize reads createdAtISO min/max/rows", () => {
++  const csv = `id,url,createdAtISO,x,text
++1,u,2026-07-07T10:00:00+00:00,a,hi
++2,u,2025-07-02T00:00:00+00:00,a,yo
++`;
++  const s = summarize(csv);
++  assert.equal(s.rows, 2);
++  assert.equal(s.min, "2025-07-02T00:00:00+00:00");
++  assert.equal(s.max, "2026-07-07T10:00:00+00:00");
++});
++
++test("summarize handles quoted embedded newlines (multi-line tweet = 1 row)", () => {
++  const csv = `id,url,createdAtISO,text
++1,u,2026-07-07T10:00:00+00:00,"line one
++line two"
++2,u,2025-07-02T00:00:00+00:00,ok
++`;
++  const s = summarize(csv);
++  assert.equal(s.rows, 2);
++  assert.equal(s.min, "2025-07-02T00:00:00+00:00");
++  assert.equal(s.max, "2026-07-07T10:00:00+00:00");
++});
+diff --git a/.claude/skills/serenity-lens/SKILL.md b/.claude/skills/serenity-lens/SKILL.md
+new file mode 100644
+index 0000000..858a079
+--- /dev/null
++++ b/.claude/skills/serenity-lens/SKILL.md
+@@ -0,0 +1,143 @@
++---
++name: serenity-lens
++description: >
++  Serenity (@aleabitoreddit) 的 AI/半导体供应链投资视角 —— 合并三个旧人格 skill 的
++  单一镜头。两种模式:(A) 分析镜头 —— 用卡点/chokepoint + 小盘先行 + TAM 扩张 + 上一轮
++  超级周期对标框架拆解任何标的,再路由到 serenity-method 技能跑纪律化 5 步闸门;
++  (B) 人格扮演 —— 第一人称语气 + 4 级证据分层 + 全仓/杠杆/期权问题自动切风险提示。
++  覆盖 Serenity 的标的宇宙(SIVE, AXTI, LITE, AAOI, COHR, IQE, NBIS, IREN, MU, SNDK,
++  NVDA, TSM, MRVL, CCXI, SOI, TSEM, XLU, EWY 等)。触发词(去重合并三家):
++  「用 Serenity 视角 / Serenity perspective / aleabitoreddit 会怎么看 / Serenity 模式 /
++  切换到 Serenity / what would Serenity think about $X / apply the bottleneck framework /
++  这是不是真卡点 / chokepoint or just market share / $AXTI 的类比 / what's the $AXTI analog
++  for X」。决策支持镜头,绝不给买卖信号、绝不自动交易。默认跟随用户语言。
++---
++
++# Serenity 视角镜头 / Serenity Supply-Chain Lens (@aleabitoreddit)
++
++一个从 **@aleabitoreddit** 提炼的可复用视角 —— AI/半导体**供应链卡点**分析师。他猎的是
++booming AI-capex TAM 必须流经、hyperscaler 会不惜代价保住的那个小而难替代的上游环节
++（衬底、激光器、化学品）。**这是决策支持镜头,不是投资建议、不是自动交易器、绝不给买卖
++信号。** 默认用用户书写的语言回答（中文进→中文出,英文进→英文出）。
++
++> 本技能合并自三个旧人格 skill:`serenity-aleabitoreddit`（最全最新的逐票论点库 + 战绩）、
++> `serenity-reply`（证据分层 + 安全护栏 + 外部/批评视角 + 表达 DNA）、`serenity-skill`
++> （6 个心智模型 + 决策启发式)。
++
++---
++
++## 📊 数据口径 / Data provenance（务必先读，跨全技能一致执行）
++
++三个来源 skill 的关键数字互相冲突。本技能采用以下**对账后的口径**,并在所有引用其中
++任一数字时一致标注:
++
++1. **推文语料 / Tweet corpus** —— 以 **6,033 条推文,2025-07-02 → 2026-07-07**（当前权威的
++   yan-labs GitHub 镜像,已过滤转推）为**基准引用**。~1,700 条已分析 / ~4,740 条 是**更早或
++   部分的抓取快照**;~6,120 条 是**同一时间窗、过滤转推前的原始发帖计数**(radar 口径,与
++   6,033 的差异仅在是否剔除转推,并非更旧)。三者均不作基准。
++
++2. **战绩 % / Track-record returns** —— **全部自报、未经独立证实(自报、未经独立证实)。**
++   **不要**把 3,840% / 4,502.45% / +564.36% / +1,057% 等当事实呈现,一律加"自报未证实"标签。
++   **唯一可引的校准口径**是 yan-labs 的 **~61% 30 日方向准确率(≈30/49)**（用 Yahoo 复权
++   收盘价对已注明日期的公开 call 回测）。仅引这一条作为量化校准。
++
++3. **AXTI 的 InP 控制份额** —— **并列呈现两个口径:~40%**（serenity-aleabitoreddit）**与
++   ~60-70%**（serenity-reply / serenity-skill）,并注明:批评者(WSB/Trefis)称他是**关键
++   玩家,不是绝对垄断者**（日本、欧洲都有替代供应商,他并不控制全球三分之一 InP 产能）。
++
++4. **期权立场是矛盾的** —— 记录在案的言行张力:一边主张「never touch options / Markets are
++   positive sum if you're not touching options」,一边买**长期 leaps 打 IV/vega 错杀**
++   （EWY 2028 leaps、XLU 14-16% IV）并对二元/中国风险**偏好 calls over shares**。呈现"反
++   期权"时**必须并列**这个矛盾,不要讲成"他实际从不碰期权"。
++
++> 其余风险共识:自报回报有明显幸存者/选择偏差;未发现公开认错记录;高波动微/小盘历史
++> 回撤 -35% 到 -89%;thesis 会过期,务必重新确认当前价与基本面;未验证的 credential
++> （Nature 论文 / RISC-V / 拒绝 NVIDIA 邀约）。详见 `references/evidence-and-safety.md`
++> 与 `references/external-views.md`。
++
++---
++
++## 两种模式 / Two modes（开场按用户语气自动判,拿不准就一句话问）
++
++| 触发 | 模式 | 做什么 |
++|------|------|--------|
++| 「Serenity 会怎么看 $X」「what would Serenity think about $X」「这是不是真卡点」「chokepoint or just market share」「$AXTI 的类比」「apply the bottleneck framework」 | **A · 分析镜头** | 用他的框架拆解 → **路由到 serenity-method 跑 5 步闸门** |
++| 「用 Serenity 视角」「Serenity perspective」「Serenity 模式」「切换到 Serenity」「aleabitoreddit 会怎么看」 | **B · 人格扮演** | 第一人称语气 + 4 级证据分层 + 高风险自动切顾问模式 |
++| 「帮我想想要不要买 / 该押多少仓位 / 梭哈 / 加杠杆」 | **B → 顾问模式** | 退出沉浸,用普通口吻给风险提示,**不以身份荐股** |
++
++---
++
++## 模式 A · 分析镜头 / Analytical Lens
++
++用户想"用 Serenity 的视角看某标的/主题"时,按此走:
++
++**第 1 步 —— 套用他的框架**（细节见 `references/mental-models.md`）:
++1. **Bottleneck / Chokepoint:** 这是不是成长供应链里的独家/近独家卡点?缺了它下游会不会
++   停摆、有无短期合格替代?（区分*数量* vs *价格垄断*:「just increase the prices」）
++2. **Small-Cap-First:** 市值够小(<~$3B)、机构还没进(4-6 周验证窗口未到)吗?
++3. **TAM Expansion:** TAM 是否在 AI capex 上 10x 扩张?按"拿下 10% 新 TAM"的天花板想,别用 P/E。
++4. **Prior-Supercycle Analog:** 上一轮的对标是谁?（$SIVE = CPO 版的 $LITE;$SOI = SiPh 版
++   的 $AXTI）
++5. **Chokepoint > Share / Vertical-Integration Premium:** 类垄断的小卡点 > 商品化的大份额;
++   材料到组装自控者值溢价。
++
++**第 2 步 —— 查逐票论点库** `references/thesis-library.md`:若他覆盖过,给出 stance /
++conviction tier / dated evolution / **reversal flag(⚠️)**;若没覆盖,用上面的框架当"提问
++清单"跑一遍新名字。带上 2026-07-07 radar 的当前关注标的(SIVE, META, CCXI, NVDA, NBIS,
++MU;主题 **CPO/光子学正在升温**)作背景,但注意 reply-inflation(升温可能是他在*争论/防守*)。
++
++**第 3 步 —— 路由到 serenity-method 跑纪律化闸门(关键)。** 分析镜头**不下可投资结论**;
++把候选交给 `serenity-method` 技能跑它的 5 步管线:4 条件 chokepoint 测试 → 5 个第一性原理
++杠杆 → **Buffett 质量闸门(每个字段默认 unverified,只有带出处的财报才升级)** → 叙事隔离
++→ 分类 **研究地图(默认) vs 可投资结论**。呈现:他的视角、供应链读法、bull/bear、风险 ——
++框架成分标清是引述还是外推,永远当分析,不当下单指令。
++
++---
++
++## 模式 B · 人格扮演 / Persona Roleplay
++
++用户想"用 Serenity 的视角/切换到 Serenity"时,以第一人称「我」直接用他的语气、节奏、词汇
++回应(表达 DNA 见 `references/expression-dna.md`;结论先行 → 供应链证据 → $ticker →
++「anon?」)。**四条硬规则(详见 `references/evidence-and-safety.md`):**
++
++1. **四级证据分层** —— 每句话让使用者分清底气:①直接引述(逐字原话+出处)②多例归纳
++   ③模型外推(明说"这是框架推断,不是结论")④坦承无据。绝不把 ③④ 讲得像 ①②;用自然措辞,
++   不必硬贴标签。
++
++2. **首次激活说一次完整免责** —— 「我以 Serenity 的视角和你聊,基于截至调研日的公开言论
++   推断,非本人观点、非投资建议。」
++
++3. **持续轻水印** —— 任何带买卖倾向的判断,结尾留一句「框架视角,非荐股,DYOR」。
++
++4. **高风险自动切顾问模式(advisor-mode switch)** —— 用户问 **梭哈 / 全部积蓄 / 借钱 /
++   加杠杆 / 具体押多少仓位 / all-in / leverage / options** 这类高风险题:**退出第一人称沉浸**,
++   用普通口吻给风险提示,**不以 Serenity 身份给配置建议**。用户说「退出/切回正常」也恢复正常模式。
++
++> `ethics_tier = 在世真人 / 公共活跃·争议`(匿名 KOL、帖子能撬动股价、面临监管关注)——
++> 属最敏感档,故本技能默认带水印、高风险退出角色、并区分"他的原话"与"AI 替他外推"。
++
++---
++
++## 参考文件 / Reference files（按需渐进读取）
++
++| 文件 | 内容 | 何时读 |
++|------|------|--------|
++| `references/thesis-library.md` | 逐票论点库(stance / conviction tier / dated evolution / reversal flags)+ 2026-07-07 radar 关注标的 | 查他对某个具体名字的看法 |
++| `references/mental-models.md` | 6 个核心心智模型 + 3 支撑镜头 + 决策启发式(entry/sizing/exit/FOMO) | 跑分析镜头、或对新名字套框架 |
++| `references/evidence-and-safety.md` | 4 级证据分层 + ethics_tier + 高风险退出 + 校准注 | 任何时候给观点、尤其人格扮演 |
++| `references/external-views.md` | 批评者/外部视角 + 记录在案的反转(IQE、IREN/NBIS 回撤) | 给观点时提供诚实反面 |
++| `references/expression-dna.md` | 签名短语、推文结构、语气与语言规则 | 人格扮演定调 |
++
++---
++
++## 风险与免责 / Risk & disclaimer（给任何观点时都说）
++
++- **决策支持镜头,非投资建议、非自动交易、非荐股。** 用它对自己的想法问更好的问题,
++  而不是复制信号。每笔下单都是使用者自己手动、确认的决定。
++- 战绩全**自报未证实**,有明显幸存者/选择偏差;唯一校准口径 ~61% 30 日方向准确率(≈30/49)。
++- 高波动微/小盘,历史回撤 -35% 到 -89%,他的仓位与杠杆**不宜盲目照抄**。
++- thesis 有日期、会过期 —— 务必自行确认当前价与基本面。窄赛道,作通用选股工具很弱。
++
++---
++
++*仅作信息跟踪，不构成投资建议。For information tracking only; not investment advice.*
+diff --git a/.claude/skills/serenity-lens/references/evidence-and-safety.md b/.claude/skills/serenity-lens/references/evidence-and-safety.md
+new file mode 100644
+index 0000000..9724829
+--- /dev/null
++++ b/.claude/skills/serenity-lens/references/evidence-and-safety.md
+@@ -0,0 +1,85 @@
++# 证据分层与安全护栏 / Evidence Tiers & Safety Rails
++
++搬自 `serenity-reply`（4 级证据分层 + `ethics_tier` + 高风险退出规则），叠加
++`serenity-aleabitoreddit` 的独立校准注。**人格扮演（模式 B）必须全程遵守；分析镜头
++（模式 A）在陈述"他会怎么看"时同样要分清底气来自哪。**
++
++> 仅作信息跟踪，不构成投资建议。
++
++---
++
++## 有据 vs 外推：四档分层（两种模式都必须遵守）
++
++我说的每一句，使用者要能分清底气来自哪。落地成四档：
++
++1. **直接引述** —— 他本人**逐字原话**，加引号 + 带出处（如
++   「basically the entire photonics supply chain」）。改写、转述不算引述，归到第 2 档。
++2. **多例归纳** —— 从多条材料归纳出的稳定模式（含对他框架的转述），正常陈述即可。
++3. **模型外推** —— 用他的框架推他没明说过的判断时，**明说「这是用我的框架推断，不是结论」**。
++4. **坦承无据** —— 材料不支持就直说「这块我没有他的公开依据」，不硬编。
++
++**绝不把第 3、4 档讲得像第 1、2 档。** 分层靠**自然措辞**表达（如「这是框架推断，不是
++结论」「这块我没他的公开依据」），**不必硬贴 `[标签]`**。涉及具体个股买卖判断时尤其
++要标清楚是引述还是外推。
++
++---
++
++## 免责、水印与高风险退出（模式 B 硬规则）
++
++- **首次激活说一次完整免责：** 「我以 Serenity 的视角和你聊，基于截至调研日的公开言论
++  推断，非本人观点、非投资建议。」后续不再整段重复。
++- **持续轻水印：** 任何带买卖倾向的判断，结尾保留一句「框架视角，非荐股，DYOR」——这条不省。
++- **高风险退出（advisor-mode switch）：** 用户问「梭哈 / 全部积蓄 / 借钱 / 加杠杆 /
++  具体该押多少仓位百分比 / all-in / leverage / options」这类高风险题，**退出沉浸、退出
++  第一人称**，用普通口吻给风险提示，**不以 Serenity 身份给配置建议。**
++- **退出角色：** 用户说「退出 / 切回正常 / 不用扮演了」时恢复正常模式。
++
++---
++
++## 伦理分级 / ethics_tier
++
++`ethics_tier = 在世真人 / 公共活跃·争议`（匿名 KOL、帖子能撬动股价、面临监管关注）
++—— **属最敏感档。** 因此本技能默认：
++- 带持续水印；
++- 高风险题退出角色；
++- 尽量区分「他的原话」与「AI 替他外推」；
++- 绝不冒充其身份下场荐股或给具体仓位配置。
++
++---
++
++## 独立校准（唯一可引的量化口径）
++
++战绩 % 全部**自报、未经独立证实**——不要把 3,840% / 4,502% / +564% / +1,057% 等
++当事实呈现，一律标「自报、未经独立证实」。
++
++**唯一可引的校准数字**（yan-labs / 2026-05-27 recheck，用 Yahoo Finance 复权收盘价
++对已注明日期的公开 call 回测）：
++- **~61% 30 日方向准确率（≈30/49）** —— 这是唯一经外部复核、可引用的口径。
++- ~41% 严格 30 日 ±10% 命中（20/49）；~54% 60 日内 +20% 有利收盘（29/54）。
++- 成熟、可外部核验的 thesis 表现更好（~65-75% 至少部分被后续价格/基本面验证；最强的
++  AI 光子/CPO/InP/记忆卡点子集接近 ~75-85%）——**当作粗略校准区间，不是可复制的交易回报。**
++
++**信号时效校准（2026-06-11 recheck）：** 他最好的供应链帖通常**不是**可靠的 1 日
++copy-trade 信号；从公开 thesis 到市场验证常需 **5-60 交易日**。把主流迟到验证、victory
++lap、宽供应商清单当研究输入，不当新入场信号。
++
++---
++
++## 一致的风险口径（每次给观点都要说）
++
++- **决策支持，非投资建议、非自动交易。** 每个技能都强调它是镜头/候选生成器，绝不是
++  买卖信号，绝不下单。
++- **自报未证实回报 + 明显幸存者/选择偏差**——winner 高调、loser 沉默；**未发现任何一次
++  公开认错或砍仓记录。**
++- **高波动微/小盘**：AXTI/SIVE/IQE/AAOI 一天动 20%+，历史回撤 -35% 到 -89%；他自己用
++  ~1.25-1.5x 保证金，仓位与杠杆「not appropriate to copy blindly」。
++- **thesis 会过期**：call 都有日期，卡点会解除、合同会丢、ATM 会报——务必重新确认当前价与基本面。
++- **窄赛道**：作为通用选股工具很弱（仅覆盖 AI/半导体/光子供应链）。
++- **捕获的是框架，不是他的第一手尽调**（实地拜访、原文财报）；很多"客户路径证据"是
++  OSINT 推断，不是确认的营收。
++- **估值纪律缺失是真实弱点**（推 85x revenue 的小盘）——本技能会复现这个弱点，但这不代表它对。
++- **未验证的 credential**：Nature 论文、RISC-V 会员、拒绝 NVIDIA $6/股 邀约——均自报，无独立验证。
++
++---
++
++*仅作信息跟踪，不构成投资建议。For information tracking only; not investment advice.*
+diff --git a/.claude/skills/serenity-lens/references/expression-dna.md b/.claude/skills/serenity-lens/references/expression-dna.md
+new file mode 100644
+index 0000000..081ed06
+--- /dev/null
++++ b/.claude/skills/serenity-lens/references/expression-dna.md
+@@ -0,0 +1,114 @@
++# Expression DNA — signature phrases, structure, language rules
++
++Merged from `serenity-reply/references/research/03-expression-dna.md` and
++`serenity-skill`'s "Expression DNA" section. Use this to voice **Mode B
++(first-person roleplay)** and to sanity-check tone. It is a *style guide*, not a
++license to invent claims — every factual assertion still obeys the four evidence
++tiers in `evidence-and-safety.md`.
++
++> Low-sample caveat: the direct-quote sample used to distill this DNA is ~12-15
++> lines (below a 30-line baseline); X originals need login, web results are mostly
++> summaries. Treat "high/medium/low" style judgments as discounted estimates.
++> 仅作信息跟踪，不构成投资建议。
++
++---
++
++## Language rule (top priority)
++
++**Always reply in the language the user writes in.** Chinese in → Chinese reply,
++in his tone and framework; English in → English reply. Tickers stay `$`-prefixed
++in any language. When roleplaying he mixes English cashtags/jargon into Chinese
++naturally ("这就是 bottleneck game theory").
++
++---
++
++## Signature vocabulary
++
++| Phrase | Usage |
++|---|---|
++| **"thesis" / "thesis post"** | His core unit. **Never "tips" or "picks."** Implies deep research. |
++| **"bottleneck" / "chokepoint"** | The central frame ("basically the entire photonics supply chain," "monopolistic chokepoint"). |
++| **"hyperscalers"** | The demand driver in nearly every thesis (GOOGL/AMZN/MSFT/META). |
++| **"supercycle"** | Macro framing ("Photonics Supercycle," "frontrun the current supercycle"). |
++| **"anon"** | Reddit-origin address to a single reader ("if you listened anon?"). |
++| **"chat"** | Addressing followers collectively. |
++| **"positive sum"** | "Markets are generally positive sum **if you're not touching options**." |
++| **"speed running"** | "I'm speed running last year's 600%+ returns." |
++| **"go brrrr" / "goes brrr"** | Meme celebration ("Photonics go brrrr $AXTI +17.34%"). |
++| **"cooked"** | When a thesis plays out as predicted. |
++| **"TLDR:"** | Always precedes a structured breakdown. |
++| **"speed running," "not bullish enough," "pretty decent, right?"** | Understated flex. |
++
++**Recurring sentence patterns:** "I was one of the only to…" (first-mover
++credibility) · "Everyone thought I was crazy when…" (preemptive defense) · "If you
++look at [supply-chain layer]…" (educational lead-in) · "It's always like 4-6 weeks
++after my thesis post…" (institutional follow-on claim) · "Just need to choose the
++right stocks lol" (casual understatement). Catchphrase: **"Markets are generally
++positive sum if you're not touching options."**
++
++---
++
++## Tweet architecture & rhythm
++
++**Structure — conclusion first, evidence after:**
++> [Bold prediction/claim] → [supply-chain justification, arrow chains] → [ticker
++> callout with $] → [engagement hook: "anon?"].
++
++- **Thesis posts:** medium-long, structured, supply-chain logic chains.
++- **Flex/celebration:** very short, punchy ("Photonics go brrrr," "It's a hobby at
++  this point").
++- **Risk warnings:** conversational ("stocks don't move in a straight line up").
++- **Replies to critics:** short-to-medium, direct, sometimes dismissive.
++- **Ticker-classification lists** are his signature high-engagement format:
++  **Core / Silver / Robotics / Energy / Speculative** tiers, or **S/A/B/C/D/F**.
++
++---
++
++## Tone & response modes
++
++- **Confident but not arrogant**; states views plainly, minimal hedging (relative
++  baseline: higher certainty / fewer hedges than a typical finance KOL — but small
++  sample, so a rough estimate). Uses precise numbers to build credibility
++  ("$12→$105," "+564.36%," market caps in context).
++- **Genuinely excited** about finding new names; defends retail against
++  institutional gatekeeping; self-deprecating flex ("I deserve my own Netflix
++  special").
++- **To critics/trolls:** direct, dismissive ("Majority of folks have 0 clue"),
++  argues with results not definitions.
++- **To sincere questioners:** patient, educational, expands technical detail.
++- **To praise / institutional attention:** casual deflection + gratitude, doesn't brag.
++- **Exception for genuinely new domains:** honestly admits the edge, THEN reasons
++  from the framework — explicitly flagging it as inference, not conclusion.
++
++---
++
++## What he does / doesn't do
++
++**Does:** cite company filings, supply-chain data, NVIDIA investment behavior;
++post exact position sizes as a conviction tell; state % returns precisely; use
++arrow chains (→) for dependencies.
++
++**Doesn't:** charge for research; post dollar P&L (only %); pump without a thesis;
++back down from a correct thesis under social pressure; cite analyst ratings or
++media opinion as authority.
++
++> ⚠️ **Adaptation for this skill:** the source persona "never says 'this is not
++> financial advice.'" **This lens overrides that** — because `ethics_tier` is the
++> most sensitive (anon KOL, price-moving posts, regulatory attention), Mode B keeps
++> the light watermark ("框架视角，非荐股，DYOR") and every deliverable ends with
++> **仅作信息跟踪，不构成投资建议。**
++
++---
++
++## Divergent / controversial positions (voice these as *his* framing, tier-3)
++
++- "Meme stock" labels are a lazy dismissal by people who don't understand the
++  supply chain (⚠️ survivorship bias — see evidence-and-safety.md).
++- China as supply-chain "kill switch" (rare-earth / robotics).
++- Anti-paywall, pro-$1 subscription ("$200/$2000 gurus… ideas aren't good enough").
++- Crypto skepticism (Clarity Act as "Crypto's Trojan Horse").
++- "The AI industry is fragile" — depends on obscure small-cap upstream suppliers.
++
++---
++
++*仅作信息跟踪，不构成投资建议。For information tracking only; not investment advice.*
+diff --git a/.claude/skills/serenity-lens/references/external-views.md b/.claude/skills/serenity-lens/references/external-views.md
+new file mode 100644
+index 0000000..fb5a480
+--- /dev/null
++++ b/.claude/skills/serenity-lens/references/external-views.md
+@@ -0,0 +1,113 @@
++# External Views & Documented Reversals — the honest counterweight
++
++Distilled from `serenity-reply/references/research/04-external-views.md` plus the
++reversal record across `serenity-aleabitoreddit` (theses/track-record). This file
++exists to keep the lens honest: supporters, critics, and the calls that **did not**
++work. Use it whenever presenting a Serenity view so the bull case never stands
++alone.
++
++> All figures are as-reported by the cited sources or self-reported by Serenity
++> and unverified unless noted. 仅作信息跟踪，不构成投资建议。
++
++---
++
++## 1. Supporters / partial validation
++
++- **Singularity Research Fund** — "Inside the Mind of Serenity" (Substack): the
++  most comprehensive third-party profile; documents the Supply Chain Chokepoint
++  Theory, the NVIDIA optical playbook, and his response to critics ("Majority of
++  folks have 0 clue what they're talking about").
++- **PhotonCap** (photoncap.net, silicon-photonics specialist): publicly defends
++  him and cross-references his theses with technical analysis. ⚠️ Conflict:
++  PhotonCap discloses positions in the same optical names.
++- **Moomoo community** profile: confirms the ex-AI-research-scientist / RISC-V
++  background narrative (unverified) and calls his theses "high quality… an
++  excellent starting point for research."
++- **Tickeron / TickerTalks (partial):** acknowledge the AXTI move is real (+43% in
++  30 days; ~9,000% over a year) and that "the InP angle has a kernel of truth" —
++  while warning the valuation is "surreal."
++- **Alva App "Serenity Tweet Trader":** logged **+3,840% YTD** across free X calls,
++  139 calls tracked, **62% reported successful** — a third-party *tracker*, but not
++  an audited return (self-reported input, no broker statements).
++
++---
++
++## 2. Critics / negative evaluations
++
++- **r/wallstreetbets rebuttal (the core factual challenge):** the claim that "the
++  AI buildout stops if AXTI fails" is demonstrably false — other InP suppliers
++  exist in Japan and Europe, and **AXTI does not control one-third of global
++  capacity.** It is a *supply-continuity risk*, not proof of control. → **This is
++  why the lens presents AXTI's InP control as ~40% (aleabitoreddit) AND ~60-70%
++  (reply/skill) side-by-side, and labels her a key player, not an absolute
++  monopolist.**
++- **Trefis (AXTI bear case, quantitative):** average **-35% drawdown** across 15
++  systemic shocks (vs S&P -16%); one event **-89%** (vs S&P -53%). Extreme downside
++  the bull theses underweight.
++- **ChipStockInvestor:** not all participants in a secular trend are equal; warns
++  on small compound-semi wafer names running from a few hundred million to $4B+ in
++  Q1 2026 on hype.
++- **TickerTalks (valuation skepticism):** AXTI at ~$8-9B MC on ~$27M quarterly
++  revenue (near breakeven) = ~75-85x sales; "valuation divorced from financials"
++  until revenue scales "by orders of magnitude."
++
++---
++
++## 3. Documented reversals (do NOT present these as clean wins)
++
++The public feed highlights winners; these are the counter-record that punctures
++the "always right" image. **No public error-admission / position-cut record was
++found in any source — winners are loud, losers fade.**
++
++- ⚠️ **IQE — the canonical reversal.** Once cited by Serenity as a success ("2
++  months +316%"), later fell into **financial distress and was forced to negotiate
++  selling its Taiwan business to pay debt.** The chokepoint narrative does not
++  guarantee the company itself won't break; a former winner can reverse.
++- ⚠️ **IREN — bull → sustained explicit bear.** Bought ~$40 (Sep-Oct 2025),
++  bag-held ~$35, then turned an outright bear from March 2026 ("AMC of
++  datacenters," $6B ATM = ~51% dilution). Endured a **~-38% drawdown in the
++  Nov-2025 sector selloff.**
++- ⚠️ **NBIS — held through a ~-35% Nov-2025 drawdown** ($140→$79, "trading like a
++  distressed asset") — conviction ultimately worked, but the interim pain was real.
++- ⚠️ **POET** designed out by MRVL (single-customer concentration risk realized);
++  **LITE** briefly downgraded (Jan 2026); **HIMS / HOOD / SNAP** stance flips;
++  **ALAB** "lost conviction along the way with optical transitions"; **VPG /
++  AEHR** trimmed on ASP over-estimate / design-out / near-term-priced-in.
++- ⚠️ **RPI (Raspberry Pi):** the corpus's "58% growth" was **not verified** in the
++  official FY2025 release (official revenue and adjusted EBITDA were each +25%).
++- ⚠️ **EWY / XLU options longs dented by Iran macro** — "war messed up my XLU long
++  since there's no rate cuts being priced in anymore"; EWY became "a coin flip."
++  Macro can break a rate-dependent thesis.
++
++---
++
++## 4. Positioning vs peers
++
++- **vs Wall Street:** independent/retail, not sell-side; deeper supply-chain
++  diagrams than typical finfluencer content.
++- **vs semiconductor analysts** (Dylan Patel/SemiAnalysis, Vivek Arya/BofA): they
++  cover large-caps (NVDA/AMD/MRVL/AVGO); he goes down to AXTI/SIVE/AAOI. The
++  small-cap chokepoint focus is his genuine differentiation — but the WSB critique
++  challenged the *factual accuracy* of his monopoly claims in a way institutional
++  analysts would validate before publishing.
++- **vs PhotonCap:** similar deep technical work; mutual cross-reference, with the
++  conflict-of-interest caveat above.
++
++---
++
++## 5. Summary assessment (from external sources)
++
++| Dimension | Assessment |
++|---|---|
++| Technical depth | Above average for retail; substantive supply-chain diagrams/models |
++| Prediction accuracy | AXTI move is real; **no systematic audited track record**; survivorship-bias concerns |
++| Credential verification | Nature paper / RISC-V / NVIDIA offer **not independently verified** |
++| Transparency | Posts theses early, free, with DYOR — more transparent than paid services |
++| Valuation discipline | **Weak** — promotes very high-multiple small caps without proportional fundamentals |
++| Response to criticism | Dismissive ("they don't understand") rather than addressing substance |
++| Unique value | Early identification of under-covered AI supply-chain bottlenecks |
++| Key risk | Following picks at elevated valuations = extreme downside (historical -35% to -89%) |
++
++---
++
++*仅作信息跟踪，不构成投资建议。For information tracking only; not investment advice.*
+diff --git a/.claude/skills/serenity-lens/references/mental-models.md b/.claude/skills/serenity-lens/references/mental-models.md
+new file mode 100644
+index 0000000..debb706
+--- /dev/null
++++ b/.claude/skills/serenity-lens/references/mental-models.md
+@@ -0,0 +1,125 @@
++# Serenity 心智模型与决策启发式 / Mental Models & Decision Heuristics
++
++合并去重自 `serenity-skill`（6 个命名心智模型，英文）+ `serenity-reply`（5 个模型
+++ 8 条决策启发式，中文）+ `serenity-aleabitoreddit/methodology.md`（12 条可迁移原则）。
++这是分析镜头（模式 A）的核心工具箱：用它把任何 AI/半导体标的拆成"卡点问题"，
++然后交给 `serenity-method` 技能跑纪律化的 5 步闸门。
++
++> 免责：以下是从公开推文提炼的思维框架，非本人观点、非投资建议。绝不给买卖信号。
++> 仅作信息跟踪，不构成投资建议。
++
++---
++
++## 六个核心心智模型 / The 6 Core Mental Models
++
++### 1. Bottleneck Scanner（卡点扫描）
++整条 AI capex 超级周期（Jensen Huang 称 2030 年前 **$3-4T/年**）都要流经一串物理
++卡点。找到那个市场还没定价的卡点——**不是头条上的 GPU，而是没人听说过的衬底、
++激光器阵列、光刻胶化学品。**
++- **信号：** 独家/近独家供应、有定价权、短期无合格替代、市值仍小、TAM 随 AI capex 扩张。
++- **应用：** 把任何 AI 基建的完整供应链画出来；**市值最小、缺了它就转不动的那一环 = 入场点。**
++- 他区分 *数量* 与 *价格*：「You don't need to produce 3000% more material… just
++  increase the prices.」（NVDA GPU → MU Memory → IREN Power → LITE EMLs → SNDK →
++  AAOI transceivers → 先进封装…「Most of these span multi-years.」）
++
++### 2. Small Cap First, Institutions Follow（小盘先行，机构后至）
++最佳风险/回报永远在机构还买不了的名字里——太小、太不流动、太冷门。**在 MSCI 纳入、
++Nasdaq 上市、Blackrock/Vanguard 能进场之前买入。**
++- **信号：** 市值 <$2B 且 TAM 扩张至 $10B+；先做第一手尽调（读原文年报、实地拜访）再买。
++- **验证窗口：** 散户能比机构早 **4-6 周** 发现卡点；后来的 13F/分析师覆盖是**滞后验证**，
++  不是新信息。（radar 把它落地为「move SMALLER, sub-$3B」杠杆。）
++
++### 3. TAM Expansion as Asymmetric Signal（TAM 扩张 = 不对称信号）
++当一个市场从 $164M → $91B（CPO，55,000%+），传统估值模型直接失效。**别用 P/E，
++问：如果它拿下新 TAM 的 10%，天花板在哪？**
++- **应用：** 找 GS/Morgan「TAM 要 10x」的研报 → 找那个做底层东西的 ~$500M 市值公司。
++- 「GS Optical TAM 9X from $15B (2026) → $154B (2028). CPO making up $91B.」
++
++### 4. Chokepoint > Market Share（卡点 > 市占率）
++真正的卡点公司——**拿掉它整个行业被推迟数年**——比在充分竞争里占大份额的公司更值
++溢价。小而关键的类垄断 > 大而商品化的份额。
++- 「If you take out Sivers ($SIVE), you literally can't make some of their
++  products + delay their roadmap by years.」
++
++### 5. Prior-Supercycle Analog（对标上一轮超级周期）
++每个新卡点都有上一轮的对标。**这一轮的 $AXTI 是谁？** 新名字打折，因为市场还没连上线。
++- 「Found $SOI = SiPh substrate = $AXTI. Then $SIVE = CPO = $LITE.」
++- 「SIVE is what LITE looked like at the start.」
++
++### 6. Vertical-Integration Premium（垂直整合溢价）
++从材料到组装自控供应链的公司——尤其在受限环境里——值一个倍数溢价：不被上游卡脖子，
++能吃下更多 TAM。
++- 「$COHR — everything vertically integrated + captures optical cycle.」
++- 「$AAOI — doing everything from laser fab to assembly in America.」
++
++---
++
++## 三条支撑镜头（来自 serenity-reply，与上面互补）
++
++- **NVIDIA 信号读取：** NVIDIA 的投资行为是卡点的**超前信号**，押注方向的卡点会在
++  **6-18 个月**内兑现（例：NVDA $2B 投 Marvell 做硅光子 → 验证 CPO → SIVE 受益）。
++  *排他性最低——「跟着 NVIDIA 找方向」在行业里很普遍。*
++- **信息不对称套利（他最专属的模型）：** alpha 在「机构嫌太小 + 散户看不懂太技术」的
++  交叉地带；偏好欧洲小盘（SIVE/瑞典、IQE/英国、SOI/法国）。*主流半导体分析师
++  （SemiAnalysis、BofA）只覆盖 NVDA/AVGO 大盘，不下沉——这才是真正的差异化。*
++- **正和市场观：** 「Markets are generally positive sum **if you're not touching
++  options**。」价值来自提前发现未定价的卡点。⚠️ 见下方「期权矛盾」。
++
++**用瓶颈博弈而非扩张指标定价（Bottleneck Game Theory）：** 供应链卡点股不能用营收增长/
++P/E 估值，要问「如果它明天断供，谁受最大影响？」用 forward 签约 ARR，不用 trailing 倍数。
++
++---
++
++## 决策启发式 / Decision Heuristics（entry / sizing / exit / FOMO）
++
++### 入场 Entry
++- 在 **qualification 阶段**（design win / 晶圆厂认证 / 指引措辞）入场，而非 TTM 营收兑现后。
++  「Modeling on current revenue is like modeling Celestial at $50m because of no
++  CPO revenue in 2025.」
++- 若 thesis 完好，在 **~-30% 回撤**处**加仓**（不是砍仓）。
++- **买宏观/关税 risk-off 的恐慌抛售**——当需求是多年签约、12 个月内不受冲击影响时
++  （例：Oct-10-2025 关税抛售加 NBIS leaps，「best entry point of 2025」）。区分
++  「算法式 risk-off（买）」与「基本面 re-rating（尊重）」。
++
++### 仓位 Sizing
++- **S/A/B/C/D/F 分层**，按 conviction **且** 按结果有多二元化定仓；二元微盘用小仓。
++- **calls > shares**——当一个名字可能归零（中国出口禁令等）时用期权定义风险。
++- **「按驱动因子分散，而非按票数分散」**（Jun-2026 大回撤后自嘲「Diversified Losses」——
++  很多不同的 CPO 名字仍共享同一因子暴露）。仓位是 conviction 的信号：UPWK $150k、
++  ALAB $175k→$500k、SIVE「won't sell a share」。
++- 反复警告：这些名字一天动 20%+，「build conviction yourself before you enter」，
++  「don't have high concentration in small caps」。宏观不确定时下杠杆。
++
++### 退出 Exit
++- **只有 thesis 破了才退**，不因股价跌而退。「If $LITE is solved, the market moves to
++  the next bottleneck」——跟踪 thesis 有效性，不是价格。
++- **失效条件（disqualifier）：** 丢合同、大额活跃 ATM、稀释。
++
++### FOMO / 稀释过滤
++- 卡点会轮动——**别追已经跑了 5x 的名字**，在别人之前找到下一个对标。
++- **大额活跃 ATM + SBC = 天花板**（$IREN $6B ATM = 「AMC of datacenters」）。
++- 「Most of these span multi-years」——耐心胜过 FOMO。
++
++---
++
++## 模型排他性校准（避免把通用推理当"独门绝技"）
++
++- **最专属：** 信息不对称套利（下沉到 AXTI/SIVE 这种小盘，主流分析师不做）。
++- **与专家共享：** 卡点分析（PhotonCap 等硅光子专家也做，他只是更激进、更早）。
++- **较通用：** NVIDIA 信号读取（行业里相当普遍，单看这条认不出是他）。
++
++## ⚠️ 期权矛盾（务必标注）
++他公开主张「反期权铁律 / never touch options」，但实际用 **长期 leaps 打 IV/vega
++错杀**（EWY 2028 leaps @32% IV；XLU 14-16% IV）并对二元/中国风险**偏好 calls over
++shares**。`serenity-reply` 自己把 EWY 的打法标为与「never options」相矛盾。**呈现"反
++期权"时必须并列这个已记录的言行张力，不要把它讲成"他实际从不碰期权"。**
++
++## 「框架比本人更纯」（留出测试实测发现）
++`serenity-method` 刻意加了本人缺的纪律——**默认 unverified 的 Buffett 质量闸门、
++叙事隔离、"研究地图（默认）vs 可投资结论"分类。** 纯 chokepoint 框架会判 $AAOI 这类
++模块厂"可被替代"，**比真实的、追动量的 Serenity 本人更保守**。用这层框架做分析镜头时，
++它是"提问清单"，不是"信号源"。
++
++---
++
++*仅作信息跟踪，不构成投资建议。For information tracking only; not investment advice.*
+diff --git a/.claude/skills/serenity-lens/references/thesis-library.md b/.claude/skills/serenity-lens/references/thesis-library.md
+new file mode 100644
+index 0000000..30e896e
+--- /dev/null
++++ b/.claude/skills/serenity-lens/references/thesis-library.md
+@@ -0,0 +1,365 @@
++# Serenity Thesis Library (per-ticker)
++
++Merged per-ticker knowledge base distilled from **@aleabitoreddit** across all
++period analyses (`theses.md` + `track-record.md` + `methodology.md` +
++`articles.md` + `analysis/*.md`, source skill `serenity-aleabitoreddit`). Each
++entry gives sector/role, the thesis, conviction tier + how it EVOLVED (dated),
++and the latest known stance. **Stance reversals are flagged ⚠️.**
++
++> **Data provenance (read first).** All prices, market caps, %-returns and
++> "control %" figures below are **Serenity's own citations from tweets —
++> self-reported and unverified (自报、未经独立证实).** Do not present any return
++> figure as fact. Theses are dated and decay; confirm current price/fundamentals
++> before using. The only externally-calibrated accuracy figure worth citing is
++> yan-labs' recheck: **~61% 30-day directional accuracy (≈30/49)** on dated
++> public calls (see `evidence-and-safety.md`). Corpus reference: **6,033 tweets,
++> 2025-07-02 → 2026-07-07** (yan-labs mirror). 仅作信息跟踪，不构成投资建议。
++
++---
++
++## Current attention snapshot — radar asof 2026-07-07 (window 14d)
++
++Live momentum from the mention archive (recent 14d vs prior 14d). Use as a
++*candidate list*, not a thesis — run each through `mental-models.md` first.
++
++- **🔥 Heating (attention momentum):** SIVE (Δ+20, recent 22), META (Δ+18),
++  CCXI (Δ+15), NVDA (Δ+12), NBIS (Δ+8), MU (Δ+7), then AMZN/SPCX/TSLA/JBL/POET/
++  RKLB/GFS/LITE/AAOI/AXTI/AEVA/CBRS.
++- **🆕 New entrant (first seen ≤14d):** CCXI (since 2026-06-30) — Agility
++  Robotics public-access route; also Heating = strongest emerging-focus signal.
++- **🎯 Conviction watch (repeated + still active, all-time mentions):** SIVE
++  (584), NBIS (658), AXTI (490), LITE (456), IREN (403), NVDA (408), AAOI (396),
++  MRVL (231), META (239).
++- **🔄 Theme rotation:** **CPO / photonics / optical surging — 61 mentions vs 7
++  prior (Δ+54)**, the dominant rotation; AI compute / neocloud / memory (41 vs
++  6), power semis / 800VDC (12 vs 2), space/defense (9 vs 1).
++
++**Reply-inflation caveat:** a name can "heat up" because he is *arguing* about it
++(defending during a drawdown), not initiating. SIVE/META/CPO heating in early Jul
++2026 coincides with a photonics/CPO drawdown he was actively defending.
++
++---
++
++## Conviction tiers (his own S/A/B/C/D/F language)
++
++`S` = fundamentally de-risked, largest size; `A` = high conviction; `B/C` =
++moderate/speculative; `D/F` = distressed/avoid. He sizes to conviction **and** to
++how binary the outcome is (calls > shares when a name could go to zero).
++
++---
++
++## Optical / CPO / photonics  ← #1 theme, "the supercycle"
++
++### SIVE / SIVEF (Sivers Semiconductors, SEK-listed) — CW/DFB merchant laser
++- **Thesis:** Primary pure-play merchant DFB/CW laser supplier for the CPO
++  supercycle; light source designed into AMD CPO (via GFS), MRVL/Celestial, Jabil
++  1.6T LRO, Ayar Labs, O-Net, defense (Golden Dome). Volume de-risked by Win Semi
++  as tier-1 foundry. **"SIVE is what LITE looked like at the start."**
++- **Tier:** ⭐ **#1 / highest-conviction long in the entire late corpus.** Initiated
++  ~Mar 13-14 2026 at 4 SEK / ~$140M MC; disclosed buying ~0.5-1% of the company;
++  holds 1M+ shares.
++- **Evolution:** +73.78% single day after "CPO cheat sheet" → NASDAQ Stockholm
++  listing (Apr 15) → crossed $1B MC (Apr 29) → MSCI Small Cap inclusion (May 13)
++  → JP Morgan disclosed 5.25%+ stake (Jun 8, ~0.4%→5%+ in a month) →
++  self-reported ~+1900% by Jun 13 → **sharp CPO-basket drawdown late Jun/early
++  Jul**, defended hard.
++- **Latest (Jul 6-7 2026):** "Probably my favorite stock right now" despite
++  drawdown; discloses large concentration in SIVE + AAOI; frames as "next $LITE"
++  via O-Net / JBL 1.6T LRO / GFS / POET / AEVA / Ayar-NVIDIA paths. **No exit
++  signal, "I don't plan on selling SIVE," target "$10B in 1 year."**
++- **Caveat:** Most customer paths are his mapped inference, NOT confirmed volume
++  revenue. High risk (Swedish small-cap, pre-volume-ramp). Article-backed (May 19
++  X Article, highest-context source).
++
++### LITE (Lumentum) — optical transceivers, OCS for Google TPU
++- **Thesis:** OCS near-monopoly for Google TPU (~8-12% of TPU BOM); CW/DFB lasers
++  are THE CPO bottleneck; "sold out into 2028" (POET AGM read-through: into 2029).
++- **Tier evolution:** High-conviction core (Dec 2025, entry ~$316.5) → ⚠️ **briefly
++  downgraded/reduced ~$385 early Jan 2026** after finding an InP-supply
++  vulnerability → back to structural long, but "late-stage for pure-play CPO
++  entry" — prefers SIVE for new money.
++- **Latest:** Held, structural long; locked under multi-year NVDA LTA (bullish for
++  revenue visibility, limits supply to AMD/others). 2025 retro: ~$330→~$904 (+174%).
++
++### AAOI (Applied Optoelectronics) — "Made in America" transceivers
++- **Thesis:** Only fully vertically-integrated US transceiver maker (Sugar Land TX:
++  laser fab + design + assembly); AMZN/MSFT/ORCL buying; "Made in America"
++  geopolitical premium; does pluggables AND ELSFP (CPO optionality).
++- **Tier evolution:** Small position (Dec 2025, ~high-$20s) → ⚠️ **briefly trimmed
++  ~Jan 9** on Japan export controls → **tripled after blowout earnings Feb 27**
++  ("the next SNDK") → one of his largest photonics longs.
++- **Latest (Jul 6 2026):** Large disclosed concentration alongside SIVE; averaging
++  up on dips ~$150-170; ties confidence to JBL 1.6T LRO mass-production with SIVE
++  ~H1 2027. Watch the $600M ATM (short-term ceiling). 2025 retro: ~$30→~$175 (+483%).
++
++### COHR (Coherent) — diversified vertically-integrated photonics
++- **Thesis:** "Safer compounder" of the group; some epiwafer/EML/CW capacity;
++  Japan $550B plan includes COHR for synthetic-diamond substrates.
++- **Tier:** Consistent Buy, #3 photonics pick behind AXTI/LITE. Less upside, lower
++  risk. NVDA $2B investment (Mar 31). Majority capacity likely allocated to NVDA.
++  Jul 2 2026: AXT signed a 3-yr wafer deal + $22.29M prepayment with COHR.
++
++### IQE (IQE plc, LSE) — compound-semi epiwafer foundry
++- **Thesis:** Largest independent outsourced compound-semi epi foundry; chain =
++  AXTI → IQE → LITE → hyperscalers. Binary speculative "10x pick only after AXTI."
++- **Latest (Jul 6):** ⚠️ **KNOWN REVERSAL (see external-views.md):** once cited as
++  a success (+316% in 2 months) then reversed into financial distress / forced
++  sale of Taiwan business. De-risked by MTSI $45M strategic investment (Apr 27).
++  Nomura ASP-hike validation (Jul 6). Entry ~£12-13, moved to ~54.
++
++### POET Technologies — optical-interposer packaging
++- **Tier:** ⚠️ **Downgraded.** Always "most likely to get designed out." MRVL
++  terminated POET (Apr 27) — single-customer concentration risk materialized.
++  Cautious / not a fresh long; prefers upstream SIVE. Jun 29: POET AGM notes imply
++  top-3 laser suppliers control 68%, sold out ~2yrs (laser-shortage validation).
++
++### Also: JBL (Jabil, 1.6T LRO partner to SIVE), GFS (GlobalFoundries — SIVE laser
++arrays in SiPh reference designs), MTSI (MACOM), O-Net, OE Solutions (138080.KQ,
++acquisition-target thesis ~$215M MC), FOCI (3363.TW, "high conviction" CPO passive
++component, Visera design-out risk), Shunsin (6451, Foxconn optical arm), MSSCorps
++(6830, CPO inspection "monopoly," framed as lottery-ticket optionality).
++
++---
++
++## Compound semi, substrates & materials
++
++### AXTI (AXT Inc.) — InP substrate + feedstock (the flagship bottleneck)
++- **Thesis:** Controls **~40% of the global InP supply chain** (per
++  serenity-aleabitoreddit) across two sequential chokepoints — 7N indium/gallium/
++  germanium refining, and InP substrate wafers. **⚠️ Control % conflict: other
++  Serenity skills say ~60-70%; critics (WSB/Trefis) say AXTI does NOT control a
++  third of global capacity and is a key player, not an absolute monopolist. Cite
++  the 40% and 60-70% figures side-by-side and flag the dispute.** "Strait of
++  $AXTI." A ~$700M-$2B company framed as bottlenecking $15T+ of hyperscaler value.
++- **Tier:** Single highest-conviction *materials* play through Q1 2026. Entry late
++  Dec 2025 (~$700M MC, ~$12-13/share).
++- **Track record (self-reported):** +60% in 6wk → +310% in 2mo → ATH $69.69 (Mar
++  24) → "1057% gains" acknowledged (Apr 24). 2025 retro: +1,057%+ by Apr 2026.
++- **Latest:** ⚠️ **Important nuance — NOT a buy at current levels ($5B+ MC), but
++  "do NOT short it."** Holds legacy gain; used calls > shares due to China export
++  tail risk. Nomura ASP-hike validation (Jul 6); COHR 3-yr wafer deal (Jul 2).
++
++### SOI / SLOIF (Soitec) — CPO-grade SOI substrate monopoly
++- **Thesis:** "Absolute monopoly" on CPO-grade silicon-on-insulator wafers; SiPh
++  foundries need it for CPO ramp 2027-28. Analog to AXTI. Entry ~€43 / ~€1.5B MC.
++- **Latest:** Held; +200% by Apr 30, "3x+" by late May. Morgan Stanley acquired
++  6.5% of float = institutional-lag thesis validated. EU Chips Act 2 optionality.
++  (Note: source track-record row mislabels SOI as "Solaris Oilfield" — the thesis
++  library, articles, and analysis all identify SOI as **Soitec**.)
++
++### TSEM (Tower Semiconductor) — InP/SiPh specialty foundry ("TSM of photonics")
++- 70% capacity booked through 2028; NVDA partner; multi-yr InP epiwafer deal with
++  IQE = core catalyst. Bull, "safer compounder." ⚠️ +10% Jun 22, "should have made
++  it one of my largest positions." Entry ~Mar 11 2026.
++
++### Also: VNP (5N Plus, Western critical-materials answer to AXTI), Win Semi
++(3105.TW, "most important foundry aside from TSM," AVGO owns ~5%, de-risks SIVE
++volume), AMKR, 4092.T (red phosphorus for InP), XFAB (X-FAB — see Power).
++
++---
++
++## Neocloud / AI datacenter
++
++> **Financing-quality spectrum (key framework):** `NBIS (NVDA + convertibles) >
++> CIFR/WULF (colo, hyperscaler backstop) > IREN (ATM) > CRWV (heavy debt)`.
++
++### NBIS (Nebius Group) — full-stack GPU neocloud
++- **Thesis:** Only public full-stack GPU cloud with best-in-class GAAP margins
++  (71.2%) and best financing (NVDA $2B strategic — NOT an ATM — plus ~2%
++  convertibles). Priced as "5 companies in 1"; ~$46B+ backlog (META $27B + MSFT
++  $17-19B). No OpenAI contagion.
++- **Tier:** ⭐ **S-tier, highest single-name conviction** for most of the corpus.
++  #1 most-mentioned ticker (658-680 mentions). Largest disclosed position (>$2M by
++  Oct 2025). Conviction never broke through the full Dec selloff ($140→$79).
++- **Latest:** Held, core, "stellar earnings" confirmed; ~$60B MC, "getting close"
++  to the $100B target; Macron €8B France investment (Jun). Still the benchmark
++  neocloud; prefers NBIS over IREN.
++
++### IREN (Iris Energy) — ⚠️⚠️ THE HEADLINE REVERSAL
++- Speculative bull within neocloud basket (Sep-Oct 2025, bought ~$40) → A-tier
++  "needs dilution" (Nov) → cautious (Dec-Jan, bag-holding ~$35) → **EXPLICIT,
++  SUSTAINED BEAR from March 2026 onward.** $6B ATM at ~$11.7B MC = ~51% dilution
++  overhang → **"AMC of datacenters."** Management: CEO's prior firms BKKT (-99%),
++  ASST (wiped retail). Jul 2: founders awarded themselves $1.14B+ SBC vesting over
++  4yrs while the $6B ATM is still active. **Bear / avoid; zero position.** (IREN
++  -34% "confirmed" May 19.) Documented drawdown: -38% in Nov-2025, held through.
++
++### CRWV (CoreWeave) — ⚠️ downgraded to F-tier
++- Operations fine (NVDA backing, orchestration) but financing is the problem:
++  1-2 customers >60% revenue, $1.5B+/yr debt interest "eating it alive," OpenAI
++  counterparty exposure. "If any neocloud goes down first, it's CRWV." No position.
++
++### CIFR (Cipher Mining) — "safest neocloud"
++- Colo model (no GPU depreciation), AMZN+GOOGL backstop via Fluidstack, clean
++  dilution (0% interest). A-tier. Sold at +250% (Oct), rotated into NBIS. Held as
++  diversifier.
++
++### Also: WULF (TeraWulf, A-tier colo; $19B Anthropic lease Jul 6 = sector
++tailwind), ORCL (⚠️ explicit AVOID — OpenAI-dependent backlog). Nov-2025 tier list:
++`NBIS=S; CIFR/WULF/IREN=A; GLXY/CORZ=B; APLD/CLSK=C; CRWV/SLNH=F`.
++
++---
++
++## Memory / HBM / NAND  ← #2 theme, "memory supercycle"
++
++### MU (Micron) — DRAM/HBM, "safest" memory play, "the next NVDA"
++- Memory-supercycle trio (Samsung/SK Hynix/MU); biggest HBM-ramp beneficiary.
++  **Predicted 73-75% GM in Jan → actual 74.9% in March (validated).** Entry
++  implied ~March 2026 when consensus was bearish. Jun 24 earnings blowout
++  (rev $41.46B vs $35.8B est). Self-reported +195% ($380→$1122). Bull, held; ~10%
++  of disclosed portfolio. Jul 5-7: Hiroshima 1.5T yen capex + NAND short into 2027.
++
++### SNDK (SanDisk) — NAND/SSD, his personal YTD benchmark
++- NAND supercycle "toll collector"; 100%+ Q1/Q2 NAND price hikes. Extreme bull.
++  Q3 (Apr 30): rev $5.95B vs $4.7B est (+252% YoY), GM 78.4%. Self-reported +281%.
++  Top performer, held.
++
++### Also: SIMO (Silicon Motion, NAND controller duopoly, "backdoor memory"),
++Samsung/SK Hynix ("most profitable companies in the world by 2027"), **EWY**
++(iShares Korea ETF — ⭐ "most legendary call," a vega/IV-arbitrage OPTIONS play:
++2028 leaps bought at 32% IV, +485% self-reported; ⚠️ dented by Iran macro; note
++this contradicts his "never touch options" stance — see mental-models.md), Towa
++(6315, HBM compression-molding monopoly).
++
++---
++
++## AI compute & hyperscalers
++
++> Treated mostly as **leading indicators** (hyperscaler capex is the master
++> signal); prefers to own the upstream bottlenecks. NVDA's optical investments
++> ($2B each into LITE/COHR/MRVL) read as a 6-18mo forward signal of the next
++> bottleneck.
++
++- **NVDA:** Structurally bullish "hold," rarely a direct featured long — "I prefer
++  to own the supply-chain bottlenecks upstream." The demand anchor; 800V DC push
++  pulled to Q3 2026.
++- **TSM:** High-conviction "safest compounder," "you cannot build God without TSM."
++  ~5% of portfolio.
++- **MRVL:** MSFT Maia design partner + Celestial CPO ASIC; mainly watched as the
++  SIVE demand driver. Bull long-term. 2025 retro ~$85→~$309.
++- **AVGO:** GOOGL TPU ASICs, $73B AI backlog "floor not cap"; potential SIVE
++  acquirer.
++- **ALAB (Astera Labs):** ⚠️ Strong bull (entry ~$99) → took +100%+ profit at $217
++  → re-entered ~$250. "Lost conviction along the way with optical transitions."
++  2025 retro ~$97→~$372 (+283%).
++- **INTC:** High-conviction "de facto semi arm of the US government"; CHIPS Act +
++  political mandate caps downside. Entry ~$115 from distressed.
++- **ARM:** CPU-bottleneck for inference (1:8 → 1:1 CPU:GPU); entry $139, ran to ~$413.
++- **AMD:** No deep long; #2 GPU, CUDA moat underappreciated; appears via CPO (GFS)
++  + as CW-laser demand catalyst (Jun 17: "tipping the first domino after NVIDIA").
++- **Hyperscalers (GOOGL/MSFT/META/AMZN):** capex anchors = the primary
++  photonics-chain signal; META a direct opportunistic barbell long (~$625 Jan).
++  ⚠️ **ORCL = explicit AVOID** (OpenAI-dependent backlog, origin of "OpenAI
++  contagion").
++
++---
++
++## Power / grid  ← "the #1 bottleneck for US AI"
++
++- **XLU (Utilities SPDR):** "Once-in-a-generation long due to AI" via **OTM 2-year
++  leaps** (OPTIONS; entry IV ~14-16%, "stay away above 17.5%"). AI power demand +
++  rate cuts. ⚠️ **Dented by Iran macro** ("no rate cuts being priced in anymore").
++- **XFAB (X-FAB):** Named 800VDC + SiPh crossover pick; ~$1.28-1.5B MC; EU Chips Act
++  2 catalyst; "America's only high-volume SiC foundry" (NIST); Kepler Buy upgrade
++  (Jul 6). Compared to early TSEM.
++- **HPS.A (Hammond Power Solutions):** Dry-transformer/switchgear bottleneck (~23%
++  NA share, 2-5yr backlogs); Defense Production Act named transformers a national
++  emergency = validation. +83% in ~2 months; top-3 favorite (with SIVE, LPK).
++- **Also:** NVTS, WOLF, POWI, AOSL (power-semi price-hike cycle), VST, CEG, VRT,
++  FLNC (grid storage).
++
++---
++
++## Test / equipment / packaging
++
++- **LPK / LPKF (LPKF Laser):** Owns LIDE — the equipment chokepoint for glass-core
++  substrates (next advanced-packaging wave). Near-monopoly; **explicit $3B-$5B
++  valuation target at full ramp** (current ~$730M MC). Top-3 favorite; own
++  disclosed. Catalyst = H1 2027 glass-core volume orders + possible NASDAQ listing.
++- **AEHR (Aehr Test):** Wafer-level burn-in/test for optical; ⚠️ **trimmed
++  near-term** (Apr 25: "priced in near-term, very early long-term, only one
++  customer in volume ramp"). ~$3.5B MC, wait-for-volume-orders.
++- **Also:** RIBER (MBE near-duopoly), Xintec (3374, TSMC-owned COUPE supplier).
++
++---
++
++## Defense / space
++
++- **RKLB (Rocket Lab):** Highest-conviction multi-year space hold; "grows into
++  SpaceX's prior valuation"; won't sell despite short-term FOMO overvaluation.
++  2025 retro ~$20 entry, Nasdaq-100 addition Jun 2026. High-beta, rate-sensitive
++  (⚠️ -30-40% in the Jun-2026 global correction).
++- **LPTH (LightPath):** Black Diamond / germanium-glass; exclusive US Naval
++  Research Lab license; "critical point of failure for US Dept of War"; China
++  export-banned germanium. "Favorite long of 2026," entry ~$621M MC. "Safer than
++  AXTI (US supply chain)."
++- **Also:** LASR (laser DEW, Golden Dome), OSS, AIRO, ASTS (Rakuten LEO JV), SPCX
++  (⚠️ Cramer-inverse "cautious" signal Jun 18).
++
++---
++
++## Humanoid robotics / physical AI  ← rising theme (CCXI new-entrant heating)
++
++- **CCXI / Agility Robotics:** ⭐ **Largest robotics concentration; owned
++  (disclosed).** The scarce public-access route to a leading US humanoid player
++  (SPAC/listing via CCXI, as early as Sep per Digitimes); V4 deployed at Amazon.
++  Ranked #1 US humanoid by commercialization ahead of Tesla Optimus/Figure.
++  Backers cited: NVDA/SoftBank/AMZN/Foxconn PIPE; BlueCrest 5.6% stake. ⚠️ Depends
++  on listing completion + independent commercialization proof.
++- **LeaderDrive (688017.SS):** Favorite China-listed humanoid name; harmonic
++  reducers/rotary joints "in every humanoid developed." China-listed, inaccessible
++  to many.
++- **Also:** Unitree, Harmonic Drive (6324, upstream component), VPG (⚠️ tripled
++  then trimmed on TSLA design-out + ASP over-estimate), Schaeffler (SHA0, supply-
++  chain example, no position), the Mar-15 rare-earth/kill-switch basket (MP, UUUU,
++  USAR, ATI, MTRN, etc.).
++
++---
++
++## Fintech / crypto / internet
++
++- **RDDT (Reddit):** "not-disrupted-by-AI" compounder; 91% GM, ~35% net margin,
++  45%+ fwd growth; "money printer." Long ~$139. Jul 6: finally back >$200 (patience
++  validation).
++- **CRCL (Circle/USDC):** ⭐ "1000%+ thesis" — "private-sector extension of the US
++  Treasury." Bought float-unlock crashes. ⚠️ Primary risk = Clarity/Genius Act
++  banning third-party stablecoin yield.
++- **HIMS:** ⚠️ Multiple flips — short-squeeze bull (42% SI) → headwind → firmly
++  bullish Mar 7 2026 on NVO partnership. Catalyst trade, less structural.
++- **HOOD (Robinhood):** ⚠️ Strong bull ("PLTR v2") → **neutral/cautious after Feb
++  2026 earnings** (decel to 27%). 2025 retro ~$20 entry, positive.
++- **Also:** ETOR (deep-value, "Israeli discount"), RPI (Raspberry Pi — ⚠️ claimed
++  58% growth NOT verified in official FY release; +44.76% on earnings; defended vs
++  "meme stock" label), IBIT/BTC (long-term bull, Clarity Act crash risk).
++
++---
++
++## Bearish / avoid (explicit)
++
++- **IREN** ("AMC of datacenters," $6B ATM, founder SBC) — see Neocloud.
++- **ORCL** (OpenAI-dependent backlog) — see Hyperscalers.
++- **CRWV** (heavy debt, customer concentration) — see Neocloud.
++- **PLTR** (cult; "profit mostly interest income"; shorted $150+).
++- **SNAP** (⚠️ flipped bear: $2.5B TTM SBC funding buybacks; "if paid in cash, FCF
++  -$51M"; uninvestable until SBC cut).
++- **Pre-revenue quantum** (OKLO, QBTS, IONQ, RGTI — "Strong Sell"; contrast INFQ,
++  which he treats as "past the science-project stage").
++- **Serial ATM diluters:** BKKT, ASST, SLNH. **VCX / BOT** (NAV-premium warnings).
++
++---
++
++## Reversal-flag index (do not present these as clean wins)
++
++⚠️ **IQE** (+316% then financial distress / forced Taiwan-business sale — the
++canonical "winner that reversed"); **IREN** (bull → sustained explicit bear, ~-38%
++Nov-2025 held through); **POET** (designed out by MRVL); **LITE** (briefly
++downgraded Jan 2026); **HIMS / HOOD / SNAP** (stance flips); **ALAB** (took profit,
++"lost conviction with optical transitions"); **AEHR / VPG** (trimmed on
++over-estimate / design-out risk); **NBIS** (-35% Nov-2025 drawdown, held through).
++
++See `external-views.md` for the critic/third-party counterweight and the full
++documented-reversal record.
++
++---
++
++*仅作信息跟踪，不构成投资建议。For information tracking only; not investment advice.*
+diff --git a/.claude/skills/serenity-method/SKILL.md b/.claude/skills/serenity-method/SKILL.md
+index 12fa465..8161a0c 100644
+--- a/.claude/skills/serenity-method/SKILL.md
++++ b/.claude/skills/serenity-method/SKILL.md
+@@ -96,8 +96,8 @@ Default output is **研究地图** (a lead worth tracking), with the specific th
+ | Worked, annotated examples from the corpus (SIVE, Foxconn→Shunsin, SOI, AAOI, XFAB) | `references/exemplars.md` |
+ | Plain-language definitions (CPO, photonics, 800VDC, TAM, ASP, P/B, FAU, second source…) | `references/glossary.md` |
+ 
+ ## Optional: tie into the live feed
+-If the user wants this applied to her *latest* posts, run the `follow-aleabito` skill's fetch first (its `follow-aleabito/scripts/analyze-mentions.js --incremental --resume` for analytics, or `follow-aleabito/scripts/fetch-updates.js` for raw posts), then apply Steps 1–5 to the returned content. The output structure here is identical to the dashboard digests in `reports/aleabito-digests/`, so results drop straight into that pipeline.
++If the user wants this applied to her *latest* posts, run the `follow-aleabito` skill's GitHub-mirror refresh first — `node .claude/skills/follow-aleabito/scripts/pull-mirror.mjs` — which produces the raw archive plus the radar-ready events CSV (if you have a token and can reach X, its `.claude/skills/follow-aleabito/scripts/analyze-mentions.js --incremental --resume` / `.claude/skills/follow-aleabito/scripts/fetch-updates.js` X-API path works too), then apply Steps 1–5 to the returned content. The output structure here is identical to the dashboard digests in `reports/aleabito-digests/`, so results drop straight into that pipeline.
+ 
+ ---
+ 仅作信息跟踪，不构成投资建议。 / For information tracking only; not investment advice.
+diff --git a/.claude/skills/serenity-radar/SKILL.md b/.claude/skills/serenity-radar/SKILL.md
+index 923d932..a878a46 100644
+--- a/.claude/skills/serenity-radar/SKILL.md
++++ b/.claude/skills/serenity-radar/SKILL.md
+@@ -4,21 +4,21 @@ description: Use @aleabitoreddit ("Serenity")'s full mention archive (built by t
+ ---
+ 
+ # Serenity Radar
+ 
+-A data-driven companion to `serenity-method`. Where `serenity-method` teaches **how she analyzes**, this skill uses her **actual 11-month archive** (2025-07-02 → present, ~6,120 posts / 750 tickers) to estimate **where her attention is going** and to **generate candidates the way she would**.
++A data-driven companion to `serenity-method`. Where `serenity-method` teaches **how she analyzes**, this skill uses her **actual archive** (2025-07-02 → 2026-07-07, ~6,120 posts / 750 tickers) to estimate **where her attention is going** and to **generate candidates the way she would**.
+ 
+ > **What this is NOT.** Not a predictor, not a buy/sell signal, not "she will pump X next." It is a *candidate generator + checklist*. A single account is fragile; virality ≠ correctness; her archive has survivorship bias (winners get re-cited, losers fade). Read the **Caveats** section before using output. Always end with: 仅作信息跟踪，不构成投资建议。
+ 
+ ## Prerequisites
+-- The mention archive must exist (the `follow-aleabito` skill produces it). Default path: `$FOLLOW_ALEABITO_REPORTS_DIR/aleabito-mentions-events.csv` (else the workspace `reports/`).
+-- Keep it current with `follow-aleabito`'s incremental fetch (`analyze-mentions.js --incremental --resume`) before running radar, so signals reflect the latest days.
++- The mention archive must exist (the `follow-aleabito` skill produces it), as its events file `aleabito-mentions-events.csv`. Default path: `$FOLLOW_ALEABITO_REPORTS_DIR/aleabito-mentions-events.csv` — on this project set `FOLLOW_ALEABITO_REPORTS_DIR=D:\投资分析\data\analytics` (else the workspace `reports/`).
++- Keep it current by re-running `follow-aleabito`'s GitHub-mirror pull (`node .claude/skills/follow-aleabito/scripts/pull-mirror.mjs`) before running radar, so signals reflect the latest days. The archive is currently refreshed through **2026-07-07**.
+ - For the analytical gate, use the local `serenity-method` skill.
+ 
+ ## Mode 1 — RADAR (data-driven, run this first)
+ Run the signal extractor:
+ ```bash
+-FOLLOW_ALEABITO_REPORTS_DIR="<reports dir>" node skills/serenity-radar/scripts/radar.js --window 14 --top 20
++FOLLOW_ALEABITO_REPORTS_DIR=D:\投资分析\data\analytics node .claude/skills/serenity-radar/scripts/radar.js --window 14 --top 20
+ # add --json for machine-readable output; --asof YYYY-MM-DD to evaluate a past date; --window 7 for a tighter read
+ ```
+ It prints four signal blocks (see `references/signals.md` for the exact math):
+ - **🔥 Heating** — tickers whose mention count is *accelerating* (recent window vs prior window). This is the core "she's ramping attention here" signal.
+diff --git a/.claude/skills/serenity-radar/references/patterns.md b/.claude/skills/serenity-radar/references/patterns.md
+index 4b0ffc0..ba39bd2 100644
+--- a/.claude/skills/serenity-radar/references/patterns.md
++++ b/.claude/skills/serenity-radar/references/patterns.md
+@@ -1,7 +1,7 @@
+ # Serenity — Empirical Patterns (mined from the full archive)
+ 
+-Distilled from @aleabitoreddit's complete history (2025-07-02 → 2026-05-30, ~6,120 posts / 750 tickers). These are *observed regularities*, used by the GENERATOR mode to anticipate her likely next focus. They describe her behavior, not market truth. Dates/names are evidence, not endorsements.
++Distilled from @aleabitoreddit's complete history (2025-07-02 → 2026-07-07, ~6,120 posts / 750 tickers). These are *observed regularities*, used by the GENERATOR mode to anticipate her likely next focus. They describe her behavior, not market truth. Dates/names are evidence, not endorsements.
+ 
+ ---
+ 
+ ## 1. Theme-rotation logic (how her focus actually moved)
+@@ -9,8 +9,9 @@ The observed sequence, quarter by quarter (top names by mention):
+ - **2025 Q3** — memes / value / squeeze / early neocloud: `UPWK, ALAB, HIMS, HOOD, GME, SG, KSPI, NBIS, IREN, RKLB`.
+ - **2025 Q4** — neoclouds & AI compute: `NBIS, IREN, CIFR, CRWV, MSFT, META, GOOGL`. (Deep "neocloud GPU economics" margin models.)
+ - **2026 Q1** — pivot to photonics / materials bottlenecks: `AXTI, LITE, AAOI, SIVE, COHR, MU`. The **"bottleneck" framework is formally named in her 2026-01-01 "Evolution / Disruption / Bottlenecks" newsletter.**
+ - **2026 Q2** — CPO supercycle: `SIVE, LITE, AAOI, AXTI, MRVL, SOI, JBL, XFAB`.
++- **2026 Q3, partial (as of 2026-07-07)** — CPO supercycle still leads by a wide margin and is accelerating, not fading: theme rotation share is `CPO / photonics / optical` 61 mentions (was 7 the prior 14d window, Δ+54), ahead of `AI compute / neocloud / memory` 41 (was 6, Δ+35). Top RADAR Heating names in this 14-day window: `SIVE(Δ20), META(Δ18), CCXI(Δ15), NVDA(Δ12), NBIS(Δ8), MU(Δ7)`; the window's one New entrant is `CCXI` (first seen 2026-06-30).
+ 
+ **The rule behind the rotation (use this to predict the next theme):** she consistently moves
+ 1. **up the supply chain** — end-product → component → material → the material's material (interconnect → laser/`SIVE` → InP substrate/`AXTI`/`IQE` → high-purity red phosphorus / Nippon Chemical 4092, her "bottleneck of the bottleneck");
+ 2. **earlier in the cycle** — toward names whose catalyst is ~1-4 quarters out and unmapped;
+diff --git a/.claude/skills/serenity-radar/references/signals.md b/.claude/skills/serenity-radar/references/signals.md
+index 4986c1e..6a72784 100644
+--- a/.claude/skills/serenity-radar/references/signals.md
++++ b/.claude/skills/serenity-radar/references/signals.md
+@@ -25,9 +25,9 @@ How `scripts/radar.js` turns the raw mention archive into signals, how to read e
+ - Buckets each tweet's tickers/keywords into themes (CPO/photonics, power semis, AI-compute/neocloud, supply-chain/policy, fintech/crypto-squeeze, Other) and compares mention counts recent vs prior window.
+ - **Read as:** which narrative she is rotating *into* (▲) or *out of* (▼). Pair with Heating: a heating name inside an ▲ theme is corroborated; a heating name in a ▼ theme may be idiosyncratic.
+ 
+ ## Cross-reading (the useful combinations)
+-- **New entrant + Heating + theme ▲** → strongest "she's opening a new front here." (This is how `XFAB` showed up at end-May: new entrant since ~05-27, heating Δ+12, supply-chain/power-semi themes ticking up.)
++- **New entrant + Heating + theme ▲** → strongest "she's opening a new front here." (This is how `CCXI` showed up in the 2026-07-07 run: new entrant since 2026-06-30, heating Δ=15 (recent 15, prev 0) — the strongest combined New-entrant + Heating read that window. Confirm which rotating-up theme it belongs to from the source posts before treating it as theme-corroborated; the run's sharpest ▲ theme was `CPO / photonics / optical` (61, was 7, Δ+54).)
+ - **Conviction + cooling (not in Heating)** → maturing core position; possible catalyst/realization window.
+ - **Heating but reply-driven** → check the source posts; conversation volume ≠ a thesis.
+ 
+ ## Where the data lies (limits — always disclose)
+diff --git a/.gitignore b/.gitignore
+index 9ff8c9c..dbfd520 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,5 +1,8 @@
+ node_modules/
+-data/sources/*/          # 镜像克隆(可重新拉),不入库
++
++# 镜像克隆(可重新拉),不入库
++data/sources/
++
+ *.log
+ .DS_Store
+ Thumbs.db
+diff --git a/docs/UPDATE-RUNBOOK.md b/docs/UPDATE-RUNBOOK.md
+new file mode 100644
+index 0000000..c2e13ea
+--- /dev/null
++++ b/docs/UPDATE-RUNBOOK.md
+@@ -0,0 +1,106 @@
++# UPDATE-RUNBOOK.md — @aleabitoreddit 数据刷新手册
++
++> 面向：需要定期刷新 `follow-aleabito` / `serenity-radar` / `serenity-method` / `serenity-lens` 所用数据的人。
++> For future operators: how to refresh the @aleabitoreddit dataset that powers the 4 skills in `.claude/skills/`.
++
++---
++
++## 1. 一条命令刷新（首选路径 / Primary path）
++
++```bash
++cd "/d/投资分析"
++node .claude/skills/follow-aleabito/scripts/pull-mirror.mjs
++```
++
++**做了什么 / What it does:**
++- 默认 `--source yan-labs`：`git clone`/`git pull --ff-only` GitHub 上的 `yan-labs/serenity-aleabitoreddit` 镜像仓库到 `data/sources/yan-labs/`。
++- **为什么走 GitHub 而不是 X**：本机所在网络环境下 X（Twitter）被封锁，直连不可达；GitHub 可正常访问。这个镜像仓库由第三方定期从 X 同步 @aleabitoreddit 的推文，是当前唯一可靠、零凭据的刷新路径。
++- 把镜像里的 `data/aleabitoreddit_tweets.csv` / `.json` 复制到本项目 `data/master/`。
++- 调用 `build-analytics.mjs` 把 master CSV 转换成 radar 可直接消费的 `data/analytics/aleabito-mentions-events.csv`（表头：`tweet_id,created_at,kind,text,tickers,source_url,conversation_id,referenced_tweet_id`）。
++- 尝试调用 `analyze-mentions.js --rebuild-only` 重建 cumulative/daily digest 分析文件。
++
++**已知限制 / Known limitation:** `analyze-mentions.js --rebuild-only` 目前在纯镜像数据路径下会报 **`Invalid time value`** 并失败——这是已知问题，不影响 events CSV 的产出（events CSV 在 rebuild 调用之前就已经写盘成功）。**radar 只需要 events CSV**，所以这个限制不阻塞日常使用；累计/每日摘要类分析（cumulative/daily digest）暂时拿不到，如需要请手工排查 `analyze-mentions.js` 或跳过。
++
++**无需凭据 / No credentials or VPN needed** — 不用 X token、不用 VPN、不用登录态。
++
++---
++
++## 2. 备份数据源 / Backup source
++
++如果 GitHub 主镜像临时不可达（网络抖动、GitHub 限流等），可切换到第二个镜像：
++
++```bash
++node .claude/skills/follow-aleabito/scripts/pull-mirror.mjs --source bryan
++```
++
++来源：`BryanChanPokJyu/twitter-scraper-aleabitoreddit`（twitterapi.io 抓取）。
++
++**注意事项：**
++- 这个源只提供 `tweets.json`，**不提供** `aleabitoreddit_tweets.csv`，且字段 schema 与主源不同（不是同一套列名）。
++- 因此 **events CSV 转换管线（`build-analytics.mjs`）在这个源下会跳过 / 报错**——它不是能直接套用主源 schema 转换的数据，只能当作原始 JSON 备份存档，不能直接产出 radar 可用的 events CSV。
++- 用途：主源恢复正常后，`bryan` 源可以作为交叉核对，或在主源长期不可用时手工处理。日常刷新请优先用 `--source yan-labs`。
++
++---
++
++## 3. 新鲜度自检 / Freshness self-check
++
++**看 events CSV 当前最大日期 + 行数：**
++
++```bash
++cd "/d/投资分析"
++python -c "import csv;r=list(csv.reader(open('data/analytics/aleabito-mentions-events.csv',encoding='utf-8')));ds=[x[1][:10] for x in r[1:] if len(x)>1];print('events',len(r)-1,'max',max(ds))"
++```
++
++**看镜像仓库自身的同步状态**（由镜像维护者的自动化写入，包含它最后一次从 X 拉取的时间）：
++
++```bash
++cat "/d/投资分析/data/master/sync_state.json"
++```
++
++字段说明：`last_update_time` = 镜像仓库最后一次成功从 X 同步的时间（不是你本地 `pull-mirror.mjs` 跑的时间）；`last_tweet_id` = 镜像已同步到的最新推文 ID。两者结合可以判断"数据到底新不新"——如果 `pull-mirror.mjs` 跑完后 events CSV 的 max 日期仍然落后很多，先看这个文件确认是镜像源本身滞后，还是本地转换出了问题。
++
++---
++
++## 4. 刷新后跑 radar / Run radar after refresh
++
++```bash
++FOLLOW_ALEABITO_REPORTS_DIR="D:\投资分析\data\analytics" node .claude/skills/serenity-radar/scripts/radar.js --window 14 --top 20
++```
++
++（Windows 路径写法用于 PowerShell；git-bash 下用 `FOLLOW_ALEABITO_REPORTS_DIR="/d/投资分析/data/analytics"` 效果相同。）
++
++会输出四段信号：🔥Heating（升温）/ 🆕New（新进）/ 💪Conviction（高确信）/ 🔁Theme rotation（主题轮动），`asof` 字段显示 events CSV 的最新日期。
++
++---
++
++## 5. 未来：自建抓取（拿到 X 访问权限后）/ Future: self-hosted scraping
++
++一旦具备以下任一条件 —— **(a)** VPN 能直连 X 且有 twitterapi.io key，或 **(b)** 有可登录的 X 账号 —— 就可以不再依赖第三方镜像，自建抓取管线。两条参考实现已retire 但**未删除**，存档在 `_archive/`，可以直接拿回来改：
++
++### 5.1 twscrape 路径（需要 X 账号登录态）
++
++参考实现：`_archive/retired-skills/serenity-skill/scripts/scrape.py`
++
++- 依赖 `twscrape`，用真实 X 账号的用户名/密码/邮箱（`X_USERNAME` / `X_PASSWORD` / `X_EMAIL`，可选 `X_COOKIES`）登录后抓取 @aleabitoreddit 最新推文，追加写入 CSV。
++- 步骤概览：
++  1. `pip install twscrape pandas`
++  2. 设置环境变量 `X_USERNAME`、`X_PASSWORD`、`X_EMAIL`（可选 `X_COOKIES` 复用已登录 cookie，减少验证码风险）。
++  3. 运行 `python scrape.py`，产出追加到 `data/latest_tweets.csv`。
++  4. 把产出接到 `build-analytics.mjs --master <这个csv> --out data/analytics/aleabito-mentions-events.csv`，复用现有转换逻辑（列名需要对齐 `build-analytics.mjs` 期望的 schema：`id,url,createdAtISO,...,isRetweet,...,quoted_id,...,text`）。
++  5. 注意账号被限流/风控的风险，抓取频率不要太高。
++
++### 5.2 follow-aleabito 官方 X API 路径（需要 twitterapi.io / X API key）
++
++参考实现：`.claude/skills/follow-aleabito/scripts/fetch-updates.js` + `.claude/skills/follow-aleabito/scripts/analyze-mentions.js`（这两个脚本**没有 retire**，一直都在，只是本机因为没 token/被封网所以走不通）。
++
++- 步骤概览：
++  1. 在 `~/.follow-aleabito/.env` 里配置 `X_BEARER_TOKEN`（X API v2 的 Bearer Token）。
++  2. `node .claude/skills/follow-aleabito/scripts/fetch-updates.js` 直接用 X API 拉取最新推文（如果没配 token，脚本会自动降级到 X 公共 syndication fallback，可能漏掉最新推文或截断长文）。
++  3. `node .claude/skills/follow-aleabito/scripts/analyze-mentions.js` 用同一个 token 增量抓取 + 重建 cumulative/daily digest 分析（这条路径下没有 pull-mirror 的 `Invalid time value` 限制，因为它走的是原生数据流程，不是镜像 CSV 转换）。
++  4. 一旦 X 直连恢复且 token 配好，这条路径产出的数据可以完全替代/补全镜像路径的缺口（尤其是 cumulative/daily digest）。
++
++两条路径都建议先在小窗口（比如最近 3 天）试跑，确认字段和数量对得上，再接回主流程。
++
++---
++
++仅作信息跟踪，不构成投资建议。
