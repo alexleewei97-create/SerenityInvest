@@ -1,0 +1,95 @@
+### COMMITS
+8c25824 feat(data): pull-mirror fetches yan-labs GitHub archive
+
+### STAT
+ .../skills/follow-aleabito/scripts/pull-mirror.mjs | 55 ++++++++++++++++++++++
+ .../follow-aleabito/scripts/pull-mirror.test.mjs   | 19 ++++++++
+ 2 files changed, 74 insertions(+)
+
+### DIFF
+diff --git a/.claude/skills/follow-aleabito/scripts/pull-mirror.mjs b/.claude/skills/follow-aleabito/scripts/pull-mirror.mjs
+new file mode 100644
+index 0000000..b5d4a8e
+--- /dev/null
++++ b/.claude/skills/follow-aleabito/scripts/pull-mirror.mjs
+@@ -0,0 +1,55 @@
++#!/usr/bin/env node
++// 从 GitHub 镜像(X 被封时的数据源)拉取 @aleabitoreddit 推文到 data/master,并重建分析。
++import { existsSync, mkdirSync, copyFileSync, readFileSync } from "fs";
++import { execFileSync } from "child_process";
++import { join, dirname, resolve } from "path";
++import { fileURLToPath } from "url";
++
++const HERE = dirname(fileURLToPath(import.meta.url));                 // .../follow-aleabito/scripts
++const PROJECT = resolve(HERE, "..", "..", "..", "..");                // D:\投资分析
++const MASTER_DIR = join(PROJECT, "data", "master");
++const ANALYTICS_DIR = join(PROJECT, "data", "analytics");
++const SOURCES_DIR = join(PROJECT, "data", "sources");
++
++export const SOURCES = {
++  "yan-labs": { url:"https://github.com/yan-labs/serenity-aleabitoreddit.git", csv:"data/aleabitoreddit_tweets.csv", json:"data/aleabitoreddit_tweets.json", state:"data/sync_state.json" },
++  "bryan":    { url:"https://github.com/BryanChanPokJyu/twitter-scraper-aleabitoreddit.git", json:"tweets.json" },
++};
++
++function arg(name, fb){ const i=process.argv.indexOf(name); return i===-1?fb:(process.argv[i+1]??fb); }
++function hasFlag(n){ return process.argv.includes(n); }
++function sh(cmd,args,cwd){ return execFileSync(cmd,args,{cwd,stdio:["ignore","pipe","pipe"]}).toString(); }
++
++export function summarize(csvText){
++  const lines=csvText.split(/\r?\n/).filter(Boolean);
++  if(lines.length<2) return {rows:0,min:null,max:null};
++  const di=lines[0].split(",").indexOf("createdAtISO");
++  let min=null,max=null,n=0;
++  for(const l of lines.slice(1)){ const d=l.split(",")[di]; if(!d) continue; n++; if(!min||d<min)min=d; if(!max||d>max)max=d; }
++  return {rows:n,min,max};
++}
++
++function main(){
++  const name=arg("--source","yan-labs");
++  const src=SOURCES[name]; if(!src) throw new Error(`unknown source: ${name}`);
++  mkdirSync(SOURCES_DIR,{recursive:true}); mkdirSync(MASTER_DIR,{recursive:true}); mkdirSync(ANALYTICS_DIR,{recursive:true});
++  const repoDir=join(SOURCES_DIR,name);
++  if(existsSync(join(repoDir,".git"))){ console.error(`pulling ${name}...`); sh("git",["-C",repoDir,"pull","--ff-only","-q"]); }
++  else { console.error(`cloning ${name}...`); sh("git",["clone","--depth","1","-q",src.url,repoDir]); }
++  // 复制数据到 master
++  if(src.csv) copyFileSync(join(repoDir,src.csv), join(MASTER_DIR,"aleabitoreddit_tweets.csv"));
++  if(src.json) copyFileSync(join(repoDir,src.json), join(MASTER_DIR,"aleabitoreddit_tweets.json"));
++  if(src.state) copyFileSync(join(repoDir,src.state), join(MASTER_DIR,"sync_state.json"));
++  const csvPath=join(MASTER_DIR,"aleabitoreddit_tweets.csv");
++  const s=summarize(readFileSync(csvPath,"utf8"));
++  const state=src.state && existsSync(join(MASTER_DIR,"sync_state.json")) ? JSON.parse(readFileSync(join(MASTER_DIR,"sync_state.json"),"utf8")) : {};
++  console.log(JSON.stringify({source:name, ...s, mirror_last_update: state.last_update_time||null},null,2));
++  if(hasFlag("--no-build")) return;
++  // 转换 + 重建
++  const events=join(ANALYTICS_DIR,"aleabito-mentions-events.csv");
++  console.error("building events CSV..."); sh("node",[join(HERE,"build-analytics.mjs"),"--master",csvPath,"--out",events],PROJECT);
++  console.error("rebuilding analytics...");
++  try { sh("node",[join(HERE,"analyze-mentions.js"),"--rebuild-only","--events",events,"--output-dir",ANALYTICS_DIR],PROJECT); }
++  catch(e){ console.error("rebuild-only failed (radar only needs events CSV; cumulative/daily skipped):", e.message); }
++}
++if (process.argv[1] && process.argv[1].replace(/\\/g,"/").endsWith("pull-mirror.mjs")) main();
+diff --git a/.claude/skills/follow-aleabito/scripts/pull-mirror.test.mjs b/.claude/skills/follow-aleabito/scripts/pull-mirror.test.mjs
+new file mode 100644
+index 0000000..cb9732a
+--- /dev/null
++++ b/.claude/skills/follow-aleabito/scripts/pull-mirror.test.mjs
+@@ -0,0 +1,19 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { summarize, SOURCES } from "./pull-mirror.mjs";
++
++test("SOURCES has yan-labs + bryan", () => {
++  assert.ok(SOURCES["yan-labs"].url.includes("yan-labs/serenity-aleabitoreddit"));
++  assert.ok(SOURCES["bryan"].url.includes("BryanChanPokJyu"));
++});
++
++test("summarize reads createdAtISO min/max/rows", () => {
++  const csv = `id,url,createdAtISO,x,text
++1,u,2026-07-07T10:00:00+00:00,a,hi
++2,u,2025-07-02T00:00:00+00:00,a,yo
++`;
++  const s = summarize(csv);
++  assert.equal(s.rows, 2);
++  assert.equal(s.min, "2025-07-02T00:00:00+00:00");
++  assert.equal(s.max, "2026-07-07T10:00:00+00:00");
++});
