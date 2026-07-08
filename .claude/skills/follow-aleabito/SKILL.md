@@ -42,7 +42,7 @@ node .claude/skills/follow-aleabito/scripts/pull-mirror.mjs --source bryan  # ba
 This `git pull`s (or clones on first run) the mirror repo and writes:
 
 - `data/master/aleabitoreddit_tweets.csv` and `.json` — the raw archive (source of truth for this path).
-- `data/analytics/aleabito-mentions-events.csv` — the event-level, radar-ready CSV that `serenity-radar` consumes.
+- `data/analytics/aleabito-mentions-events.csv` — the event-level, radar-ready CSV that `serenity-radar` consumes. `FOLLOW_ALEABITO_REPORTS_DIR` is OPTIONAL here — unset, this defaults to `data/analytics` in-project (zero-config); set it only to write elsewhere.
 
 **Accuracy note — do not overpromise:** the mirror path reliably produces the raw archive plus the events CSV above. It does **not** currently produce the cumulative leaderboard / daily-trend CSVs (`aleabito-stock-mentions-cumulative.csv`, `aleabito-stock-mentions-daily.csv`) described under [Cumulative Mention Analytics](#cumulative-mention-analytics) — the rebuild step (`analyze-mentions.js --rebuild-only`) that produces those does not complete on mirror-sourced data (known `Invalid time value` issue). Treat cumulative/daily digest analytics as belonging to the X API path below, not as a guaranteed output of the mirror.
 

@@ -9,8 +9,8 @@
 // workspace reports dir), asof = latest event date in the data, window = 14 days.
 
 import { readFileSync, existsSync } from "fs";
-import { join } from "path";
-import { homedir } from "os";
+import { join, dirname, resolve } from "path";
+import { fileURLToPath } from "url";
 
 const THEMES = [
   { name: "CPO / photonics / optical", tickers: ["SIVE","AAOI","LITE","COHR","POET","JBL","AXTI","SOI","IQE","TSEM","MTSI","LPK","AEHR","CRDO","GLW","AEVA","LPTH","OSS","VLN","ALRIB","NOK"], keywords: ["cpo","photonic","laser","optical","transceiver","silicon photonics","inp","epiwafer","epitaxial","substrate","pluggable","co-packaged","fau","els"] },
@@ -38,7 +38,8 @@ function dayDiff(a, b) { return Math.round((new Date(a + "T00:00:00Z") - new Dat
 function resolveEvents() {
   const cli = arg("--events", null);
   if (cli) return cli;
-  const base = process.env.FOLLOW_ALEABITO_REPORTS_DIR || join(homedir(), "Documents", "us stock marketplace", "reports");
+  const projectDefault = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "data", "analytics");
+  const base = process.env.FOLLOW_ALEABITO_REPORTS_DIR || projectDefault;
   return join(base, "aleabito-mentions-events.csv");
 }
 

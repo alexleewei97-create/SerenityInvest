@@ -9,7 +9,7 @@ import { parseCsv } from "./build-analytics.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));                 // .../follow-aleabito/scripts
 const PROJECT = resolve(HERE, "..", "..", "..", "..");                // D:\投资分析
 const MASTER_DIR = join(PROJECT, "data", "master");
-const ANALYTICS_DIR = join(PROJECT, "data", "analytics");
+const ANALYTICS_DIR = process.env.FOLLOW_ALEABITO_REPORTS_DIR || join(PROJECT, "data", "analytics");
 const SOURCES_DIR = join(PROJECT, "data", "sources");
 
 export const SOURCES = {

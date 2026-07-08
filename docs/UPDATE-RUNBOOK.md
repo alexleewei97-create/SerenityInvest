@@ -64,10 +64,10 @@ cat "/d/投资分析/data/master/sync_state.json"
 ## 4. 刷新后跑 radar / Run radar after refresh
 
 ```bash
-FOLLOW_ALEABITO_REPORTS_DIR="D:\投资分析\data\analytics" node .claude/skills/serenity-radar/scripts/radar.js --window 14 --top 20
+node .claude/skills/serenity-radar/scripts/radar.js --window 14 --top 20
 ```
 
-（Windows 路径写法用于 PowerShell；git-bash 下用 `FOLLOW_ALEABITO_REPORTS_DIR="/d/投资分析/data/analytics"` 效果相同。）
+`FOLLOW_ALEABITO_REPORTS_DIR` 现在是可选的：不设置时两个脚本都默认使用项目内 `data/analytics`（零配置）；仅当需要指向别处时才设置，例如 `FOLLOW_ALEABITO_REPORTS_DIR="D:\投资分析\data\analytics"`（PowerShell）或 `FOLLOW_ALEABITO_REPORTS_DIR="/d/投资分析/data/analytics"`（git-bash）。
 
 会输出四段信号：🔥Heating（升温）/ 🆕New（新进）/ 💪Conviction（高确信）/ 🔁Theme rotation（主题轮动），`asof` 字段显示 events CSV 的最新日期。
 
