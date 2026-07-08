@@ -1,6 +1,6 @@
 ---
 name: follow-aleabito
-description: Track Serenity / @aleabitoreddit on X and turn the feed into (1) a beginner-friendly Chinese iMessage digest with first-principles + Buffett-style judgement, (2) cumulative 60-day ticker mention analytics CSVs for a website, (3) a Xiaohongshu writing brief, and (4) a durable private research map. Trigger on requests like "follow aleabitoreddit / AleaBito / Serenity", "daily Chinese updates from that X account", "60-day mention analytics", "ticker mention count", "写小红书 aleabito", "aleabito 研究地图 / research map", or any request for Chinese commentary derived from @aleabitoreddit posts.
+description: Track Serenity / @aleabitoreddit on X and turn the feed into (1) a beginner-friendly Chinese iMessage digest with first-principles + Buffett-style judgement, (2) cumulative 60-day ticker mention analytics CSVs for a website, (3) a Xiaohongshu writing brief, and (4) a durable private research map. Supports a no-X GitHub-mirror refresh path (`pull-mirror.mjs`) for networks where X itself is blocked but GitHub is reachable. Trigger on requests like "follow aleabitoreddit / AleaBito / Serenity", "daily Chinese updates from that X account", "60-day mention analytics", "ticker mention count", "写小红书 aleabito", "aleabito 研究地图 / research map", or any request for Chinese commentary derived from @aleabitoreddit posts.
 ---
 
 # Follow AleaBito
@@ -26,13 +26,33 @@ When producing any `AI 分析`, read `references/analysis-framework.md` first. *
 
 Reports go under `$FOLLOW_ALEABITO_REPORTS_DIR`. If unset, default to `$HOME/Documents/aleabito-reports`. Treat all CSV / meta paths below as `$FOLLOW_ALEABITO_REPORTS_DIR/<filename>`.
 
-## Data Sources
+## Data Sources / 数据源
 
-Use `scripts/fetch-updates.js`. It tries:
+Two paths exist. Pick based on network access, not preference.
+
+### No-X path (default here) — GitHub mirror refresh / 无 X 镜像刷新
+
+X itself is network-blocked on this machine (CN network), but GitHub is reachable, so the **default / primary** refresh is a GitHub-mirror pull instead of hitting X directly:
+
+```bash
+node .claude/skills/follow-aleabito/scripts/pull-mirror.mjs                # --source yan-labs (default)
+node .claude/skills/follow-aleabito/scripts/pull-mirror.mjs --source bryan  # backup mirror
+```
+
+This `git pull`s (or clones on first run) the mirror repo and writes:
+
+- `data/master/aleabitoreddit_tweets.csv` and `.json` — the raw archive (source of truth for this path).
+- `data/analytics/aleabito-mentions-events.csv` — the event-level, radar-ready CSV that `serenity-radar` consumes.
+
+**Accuracy note — do not overpromise:** the mirror path reliably produces the raw archive plus the events CSV above. It does **not** currently produce the cumulative leaderboard / daily-trend CSVs (`aleabito-stock-mentions-cumulative.csv`, `aleabito-stock-mentions-daily.csv`) described under [Cumulative Mention Analytics](#cumulative-mention-analytics) — the rebuild step (`analyze-mentions.js --rebuild-only`) that produces those does not complete on mirror-sourced data (known `Invalid time value` issue). Treat cumulative/daily digest analytics as belonging to the X API path below, not as a guaranteed output of the mirror.
+
+### X API path (optional — needs a token and X reachability)
+
+Use `scripts/fetch-updates.js` / `scripts/analyze-mentions.js` when `X_BEARER_TOKEN` is set **and** the machine can actually reach `x.com` (e.g. via VPN, or from a US host — not this Windows machine's default network). `fetch-updates.js` tries:
 
 1. X API v2 when `X_BEARER_TOKEN` exists in `~/.follow-aleabito/.env`.
 2. X public syndication fallback when no token is configured.
-3. Logged-in Chrome/X page fallback on macOS when anonymous sources return nothing.
+3. Logged-in Chrome/X page fallback — **macOS-only**; a no-op on this Windows machine (no Chrome/AppleScript automation path exists here).
 
 Caveats: the syndication fallback can miss the newest posts or truncate long ones. The Chrome fallback may open `https://x.com/aleabitoreddit` in the active Chrome tab — expand any `Show more` before extracting. If the JSON output contains `warnings`, mention them briefly in the digest or setup guidance.
 
@@ -41,10 +61,12 @@ Never invent posts, prices, positions, or links. If no fetched post has a URL, d
 ## Daily Digest Workflow
 
 ```bash
-cd "${CODEX_HOME:-$HOME/.codex}/skills/follow-aleabito"
+cd ".claude/skills/follow-aleabito"
 node scripts/fetch-updates.js --include-replies --lookback-hours 36 --max-tweets 50 --output /tmp/follow-aleabito-updates.json
 node scripts/build-digest-brief.js --input /tmp/follow-aleabito-updates.json --output /tmp/follow-aleabito-brief.md
 ```
+
+This workflow is part of the X API path above — it needs `X_BEARER_TOKEN` and X reachability, neither of which holds on this machine by default.
 
 Read `/tmp/follow-aleabito-brief.md` (ticker counts, theme groups, high-signal replies, source links) before writing. Use the raw JSON only when the brief is insufficient.
 
@@ -66,6 +88,8 @@ Send via [iMessage](#imessage-delivery). Run `mark-seen.js` **only after** `send
 ## Cumulative Mention Analytics
 
 Trigger when the user asks for 60-day analytics, ticker mention counts, website-readable CSVs, or ongoing tracking. The workflow is cumulative, not rolling — the 60-day backfill is a seed; later runs only append new events.
+
+**This workflow belongs to the X API path** (see [Data Sources](#data-sources--数据源)) — it needs a working `X_BEARER_TOKEN` and X reachability. On a machine without X access, use the no-X mirror path instead: it reliably gives you the raw archive and the radar-ready events CSV, but it does **not** currently produce the cumulative/daily CSVs below.
 
 Commands:
 
@@ -122,6 +146,8 @@ Also writes `~/.follow-aleabito/research-map.md`. Preserve existing manual notes
 
 ## iMessage Delivery
 
+**macOS-only.** `send-imessage.js` shells out to Messages via AppleScript, which does not exist on Windows. On this Windows machine this whole section is a **no-op** — skip it and return the digest text directly to the user instead of attempting delivery.
+
 Recipient lives in `~/.follow-aleabito/config.json`:
 
 ```json
@@ -141,7 +167,7 @@ node scripts/mark-seen.js --file /tmp/follow-aleabito-updates.json   # only afte
 If iMessage delivery fails because the recipient is missing, point the user to:
 
 ```bash
-node "${CODEX_HOME:-$HOME/.codex}/skills/follow-aleabito/scripts/setup-config.js" --recipient "<phone-or-apple-id>"
+node ".claude/skills/follow-aleabito/scripts/setup-config.js" --recipient "<phone-or-apple-id>"
 ```
 
 On first run, the user must also grant Messages automation permission in System Settings → Privacy & Security → Automation.
@@ -149,11 +175,11 @@ On first run, the user must also grant Messages automation permission in System 
 ## Setup
 
 ```bash
-node "${CODEX_HOME:-$HOME/.codex}/skills/follow-aleabito/scripts/setup-config.js" --recipient "<phone-or-apple-id>"
+node ".claude/skills/follow-aleabito/scripts/setup-config.js" --recipient "<phone-or-apple-id>"
 cp ~/.follow-aleabito/.env.example ~/.follow-aleabito/.env   # then set X_BEARER_TOKEN
 export FOLLOW_ALEABITO_REPORTS_DIR="$HOME/Documents/aleabito-reports"   # or wherever the website reads from
 ```
 
 ## Automation
 
-For a daily cron, run in order: `fetch-updates.js` → write Chinese digest to `/tmp/follow-aleabito-digest.txt` → `send-imessage.js` → `mark-seen.js` only after success. Default recommended time: 8:00 AM in the user's timezone.
+For a daily cron, run in order: `fetch-updates.js` → write Chinese digest to `/tmp/follow-aleabito-digest.txt` → `send-imessage.js` → `mark-seen.js` only after success. Default recommended time: 8:00 AM in the user's timezone. This full pipeline assumes macOS + X reachability; on this Windows machine, run `pull-mirror.mjs` on a schedule instead and drop the `send-imessage.js` step (no-op here — see [iMessage Delivery](#imessage-delivery)).
