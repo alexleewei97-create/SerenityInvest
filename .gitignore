@@ -1,0 +1,5 @@
+node_modules/
+data/sources/*/          # 镜像克隆(可重新拉),不入库
+*.log
+.DS_Store
+Thumbs.db

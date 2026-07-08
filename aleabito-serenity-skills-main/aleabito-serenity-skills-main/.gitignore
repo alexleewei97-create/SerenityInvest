@@ -1,0 +1,13 @@
+# Secrets & personal config — never commit
+.env
+.env.*
+**/.follow-aleabito/
+
+# Generated data (users produce their own via follow-aleabito)
+reports/
+*.csv
+
+# Node / tooling
+node_modules/
+*.log
+.DS_Store
