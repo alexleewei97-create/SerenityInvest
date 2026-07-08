@@ -1,6 +1,6 @@
 # Serenity — Empirical Patterns (mined from the full archive)
 
-Distilled from @aleabitoreddit's complete history (2025-07-02 → 2026-05-30, ~6,120 posts / 750 tickers). These are *observed regularities*, used by the GENERATOR mode to anticipate her likely next focus. They describe her behavior, not market truth. Dates/names are evidence, not endorsements.
+Distilled from @aleabitoreddit's complete history (2025-07-02 → 2026-07-07, ~6,120 posts / 750 tickers). These are *observed regularities*, used by the GENERATOR mode to anticipate her likely next focus. They describe her behavior, not market truth. Dates/names are evidence, not endorsements.
 
 ---
 
@@ -10,6 +10,7 @@ The observed sequence, quarter by quarter (top names by mention):
 - **2025 Q4** — neoclouds & AI compute: `NBIS, IREN, CIFR, CRWV, MSFT, META, GOOGL`. (Deep "neocloud GPU economics" margin models.)
 - **2026 Q1** — pivot to photonics / materials bottlenecks: `AXTI, LITE, AAOI, SIVE, COHR, MU`. The **"bottleneck" framework is formally named in her 2026-01-01 "Evolution / Disruption / Bottlenecks" newsletter.**
 - **2026 Q2** — CPO supercycle: `SIVE, LITE, AAOI, AXTI, MRVL, SOI, JBL, XFAB`.
+- **2026 Q3, partial (as of 2026-07-07)** — CPO supercycle still leads by a wide margin and is accelerating, not fading: theme rotation share is `CPO / photonics / optical` 61 mentions (was 7 the prior 14d window, Δ+54), ahead of `AI compute / neocloud / memory` 41 (was 6, Δ+35). Top RADAR Heating names in this 14-day window: `SIVE(Δ20), META(Δ18), CCXI(Δ15), NVDA(Δ12), NBIS(Δ8), MU(Δ7)`; the window's one New entrant is `CCXI` (first seen 2026-06-30).
 
 **The rule behind the rotation (use this to predict the next theme):** she consistently moves
 1. **up the supply chain** — end-product → component → material → the material's material (interconnect → laser/`SIVE` → InP substrate/`AXTI`/`IQE` → high-purity red phosphorus / Nippon Chemical 4092, her "bottleneck of the bottleneck");

@@ -26,7 +26,7 @@ How `scripts/radar.js` turns the raw mention archive into signals, how to read e
 - **Read as:** which narrative she is rotating *into* (▲) or *out of* (▼). Pair with Heating: a heating name inside an ▲ theme is corroborated; a heating name in a ▼ theme may be idiosyncratic.
 
 ## Cross-reading (the useful combinations)
-- **New entrant + Heating + theme ▲** → strongest "she's opening a new front here." (This is how `XFAB` showed up at end-May: new entrant since ~05-27, heating Δ+12, supply-chain/power-semi themes ticking up.)
+- **New entrant + Heating + theme ▲** → strongest "she's opening a new front here." (This is how `CCXI` showed up in the 2026-07-07 run: new entrant since 2026-06-30, heating Δ=15 (recent 15, prev 0) — the strongest combined New-entrant + Heating read that window. Confirm which rotating-up theme it belongs to from the source posts before treating it as theme-corroborated; the run's sharpest ▲ theme was `CPO / photonics / optical` (61, was 7, Δ+54).)
 - **Conviction + cooling (not in Heating)** → maturing core position; possible catalyst/realization window.
 - **Heating but reply-driven** → check the source posts; conversation volume ≠ a thesis.
 
