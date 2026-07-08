@@ -38,6 +38,7 @@ export function convert(masterCsvText){
   const out=[];
   for(const r of rows.slice(1)){
     if(!r.length || r.every(c=>c==="")) continue;
+    if (r.length !== h.length) continue; // skip malformed/misaligned rows rather than silently corrupting columns
     if(String(r[idx.isRetweet]??"").toLowerCase()==="true") continue;
     const id=r[idx.id], created=r[idx.createdAtISO];
     if(!id||!created) continue;
