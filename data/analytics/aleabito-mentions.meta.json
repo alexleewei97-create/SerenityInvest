@@ -1,0 +1,22 @@
+{
+  "status": "degraded",
+  "generated_at": "2026-07-08T07:54:52.138Z",
+  "handle": "aleabitoreddit",
+  "mode": "rebuild",
+  "include_replies": false,
+  "error": "Invalid time value",
+  "files": {
+    "events": "D:\\投资分析\\data\\analytics\\aleabito-mentions-events.csv",
+    "summary": "D:\\投资分析\\data\\analytics\\aleabito-stock-mentions-cumulative.csv",
+    "daily": "D:\\投资分析\\data\\analytics\\aleabito-stock-mentions-daily.csv",
+    "meta": "D:\\投资分析\\data\\analytics\\aleabito-mentions.meta.json"
+  },
+  "stats": {
+    "existing_events": 26022,
+    "fetched_events": 0,
+    "added_events": 0,
+    "pages_used": 0
+  },
+  "rate_limit": {},
+  "page_details": []
+}

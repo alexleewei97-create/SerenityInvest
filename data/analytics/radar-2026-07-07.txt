@@ -1,0 +1,59 @@
+# Serenity radar — asof 2026-07-07, window 14d (recent 14d vs prior 14d)
+
+## 🔥 Heating (attention momentum — recent vs prior mentions)
+ticker=SIVE  Δ=20  recent=22  prev=2
+ticker=META  Δ=18  recent=18  prev=0
+ticker=CCXI  Δ=15  recent=15  prev=0
+ticker=NVDA  Δ=12  recent=14  prev=2
+ticker=NBIS  Δ=8  recent=9  prev=1
+ticker=MU  Δ=7  recent=9  prev=2
+ticker=AMZN  Δ=7  recent=7  prev=0
+ticker=SPCX  Δ=6  recent=7  prev=1
+ticker=TSLA  Δ=6  recent=6  prev=0
+ticker=JBL  Δ=6  recent=6  prev=0
+ticker=POET  Δ=6  recent=6  prev=0
+ticker=RKLB  Δ=6  recent=6  prev=0
+ticker=GFS  Δ=5  recent=6  prev=1
+ticker=RDDT  Δ=5  recent=5  prev=0
+ticker=GOOGL  Δ=5  recent=5  prev=0
+ticker=LITE  Δ=4  recent=6  prev=2
+ticker=AAOI  Δ=4  recent=6  prev=2
+ticker=AXTI  Δ=4  recent=5  prev=1
+ticker=AEVA  Δ=4  recent=4  prev=0
+ticker=CBRS  Δ=4  recent=4  prev=0
+
+## 🆕 New entrants (first appeared within 14d)
+ticker=CCXI  recent=15  since=2026-06-30
+
+## 🎯 Conviction watch (repeated + still active)
+ticker=SIVE  recent=22  total=584
+ticker=META  recent=18  total=239
+ticker=NVDA  recent=14  total=408
+ticker=MU  recent=9  total=154
+ticker=NBIS  recent=9  total=658
+ticker=SPCX  recent=7  total=10
+ticker=AMZN  recent=7  total=200
+ticker=TSLA  recent=6  total=90
+ticker=GFS  recent=6  total=47
+ticker=JBL  recent=6  total=118
+ticker=POET  recent=6  total=135
+ticker=LITE  recent=6  total=456
+ticker=AAOI  recent=6  total=396
+ticker=RKLB  recent=6  total=146
+ticker=MRVL  recent=5  total=231
+ticker=RDDT  recent=5  total=129
+ticker=AXTI  recent=5  total=490
+ticker=GOOGL  recent=5  total=257
+ticker=AEVA  recent=4  total=18
+ticker=IREN  recent=4  total=403
+
+## 🔄 Theme rotation (recent vs prior window)
+▲ CPO / photonics / optical: 61 (was 7, Δ+54)
+▲ Other: 47 (was 2, Δ+45)
+▲ AI compute / neocloud / memory: 41 (was 6, Δ+35)
+▲ Power semis / 800VDC / grid: 12 (was 2, Δ+10)
+▲ Space / defense: 9 (was 1, Δ+8)
+▲ Fintech / crypto / consumer / squeeze: 5 (was 0, Δ+5)
+▲ Western supply chain / policy: 4 (was 0, Δ+4)
+
+— Candidate signals only. Run each through the serenity-method checklist before treating as a thesis. Not investment advice.

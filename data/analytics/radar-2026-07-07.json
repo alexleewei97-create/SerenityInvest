@@ -1,0 +1,340 @@
+{
+  "asof": "2026-07-07",
+  "window_days": 14,
+  "heating": [
+    {
+      "ticker": "SIVE",
+      "recent": 22,
+      "prev": 2,
+      "velocity": 20,
+      "total": 584,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "META",
+      "recent": 18,
+      "prev": 0,
+      "velocity": 18,
+      "total": 239,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "CCXI",
+      "recent": 15,
+      "prev": 0,
+      "velocity": 15,
+      "total": 15,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "NVDA",
+      "recent": 14,
+      "prev": 2,
+      "velocity": 12,
+      "total": 408,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "NBIS",
+      "recent": 9,
+      "prev": 1,
+      "velocity": 8,
+      "total": 658,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "MU",
+      "recent": 9,
+      "prev": 2,
+      "velocity": 7,
+      "total": 154,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "AMZN",
+      "recent": 7,
+      "prev": 0,
+      "velocity": 7,
+      "total": 200,
+      "last": "2026-07-05"
+    },
+    {
+      "ticker": "SPCX",
+      "recent": 7,
+      "prev": 1,
+      "velocity": 6,
+      "total": 10,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "TSLA",
+      "recent": 6,
+      "prev": 0,
+      "velocity": 6,
+      "total": 90,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "JBL",
+      "recent": 6,
+      "prev": 0,
+      "velocity": 6,
+      "total": 118,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "POET",
+      "recent": 6,
+      "prev": 0,
+      "velocity": 6,
+      "total": 135,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "RKLB",
+      "recent": 6,
+      "prev": 0,
+      "velocity": 6,
+      "total": 146,
+      "last": "2026-07-02"
+    },
+    {
+      "ticker": "GFS",
+      "recent": 6,
+      "prev": 1,
+      "velocity": 5,
+      "total": 47,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "RDDT",
+      "recent": 5,
+      "prev": 0,
+      "velocity": 5,
+      "total": 129,
+      "last": "2026-07-06"
+    },
+    {
+      "ticker": "GOOGL",
+      "recent": 5,
+      "prev": 0,
+      "velocity": 5,
+      "total": 257,
+      "last": "2026-07-05"
+    },
+    {
+      "ticker": "LITE",
+      "recent": 6,
+      "prev": 2,
+      "velocity": 4,
+      "total": 456,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "AAOI",
+      "recent": 6,
+      "prev": 2,
+      "velocity": 4,
+      "total": 396,
+      "last": "2026-07-06"
+    },
+    {
+      "ticker": "AXTI",
+      "recent": 5,
+      "prev": 1,
+      "velocity": 4,
+      "total": 490,
+      "last": "2026-07-06"
+    },
+    {
+      "ticker": "AEVA",
+      "recent": 4,
+      "prev": 0,
+      "velocity": 4,
+      "total": 18,
+      "last": "2026-07-07"
+    },
+    {
+      "ticker": "CBRS",
+      "recent": 4,
+      "prev": 0,
+      "velocity": 4,
+      "total": 7,
+      "last": "2026-07-02"
+    }
+  ],
+  "new_entrants": [
+    {
+      "ticker": "CCXI",
+      "recent": 15,
+      "first_seen": "2026-06-30",
+      "age_days": 7
+    }
+  ],
+  "conviction_watch": [
+    {
+      "ticker": "SIVE",
+      "recent": 22,
+      "total": 584,
+      "active_days": 196
+    },
+    {
+      "ticker": "META",
+      "recent": 18,
+      "total": 239,
+      "active_days": 344
+    },
+    {
+      "ticker": "NVDA",
+      "recent": 14,
+      "total": 408,
+      "active_days": 344
+    },
+    {
+      "ticker": "MU",
+      "recent": 9,
+      "total": 154,
+      "active_days": 285
+    },
+    {
+      "ticker": "NBIS",
+      "recent": 9,
+      "total": 658,
+      "active_days": 351
+    },
+    {
+      "ticker": "SPCX",
+      "recent": 7,
+      "total": 10,
+      "active_days": 43
+    },
+    {
+      "ticker": "AMZN",
+      "recent": 7,
+      "total": 200,
+      "active_days": 344
+    },
+    {
+      "ticker": "TSLA",
+      "recent": 6,
+      "total": 90,
+      "active_days": 316
+    },
+    {
+      "ticker": "GFS",
+      "recent": 6,
+      "total": 47,
+      "active_days": 169
+    },
+    {
+      "ticker": "JBL",
+      "recent": 6,
+      "total": 118,
+      "active_days": 218
+    },
+    {
+      "ticker": "POET",
+      "recent": 6,
+      "total": 135,
+      "active_days": 208
+    },
+    {
+      "ticker": "LITE",
+      "recent": 6,
+      "total": 456,
+      "active_days": 255
+    },
+    {
+      "ticker": "AAOI",
+      "recent": 6,
+      "total": 396,
+      "active_days": 208
+    },
+    {
+      "ticker": "RKLB",
+      "recent": 6,
+      "total": 146,
+      "active_days": 369
+    },
+    {
+      "ticker": "MRVL",
+      "recent": 5,
+      "total": 231,
+      "active_days": 316
+    },
+    {
+      "ticker": "RDDT",
+      "recent": 5,
+      "total": 129,
+      "active_days": 296
+    },
+    {
+      "ticker": "AXTI",
+      "recent": 5,
+      "total": 490,
+      "active_days": 197
+    },
+    {
+      "ticker": "GOOGL",
+      "recent": 5,
+      "total": 257,
+      "active_days": 369
+    },
+    {
+      "ticker": "AEVA",
+      "recent": 4,
+      "total": 18,
+      "active_days": 148
+    },
+    {
+      "ticker": "IREN",
+      "recent": 4,
+      "total": 403,
+      "active_days": 310
+    }
+  ],
+  "theme_rotation": [
+    {
+      "theme": "CPO / photonics / optical",
+      "recent": 61,
+      "prev": 7,
+      "delta": 54
+    },
+    {
+      "theme": "Other",
+      "recent": 47,
+      "prev": 2,
+      "delta": 45
+    },
+    {
+      "theme": "AI compute / neocloud / memory",
+      "recent": 41,
+      "prev": 6,
+      "delta": 35
+    },
+    {
+      "theme": "Power semis / 800VDC / grid",
+      "recent": 12,
+      "prev": 2,
+      "delta": 10
+    },
+    {
+      "theme": "Space / defense",
+      "recent": 9,
+      "prev": 1,
+      "delta": 8
+    },
+    {
+      "theme": "Fintech / crypto / consumer / squeeze",
+      "recent": 5,
+      "prev": 0,
+      "delta": 5
+    },
+    {
+      "theme": "Western supply chain / policy",
+      "recent": 4,
+      "prev": 0,
+      "delta": 4
+    }
+  ]
+}
